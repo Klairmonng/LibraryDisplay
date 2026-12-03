@@ -1,7 +1,7 @@
 # Project Status — libraryDisplay
 
 **Feature:** `library-display` (v1)
-**Current phase:** Phase 1 — Strategy complete
+**Current phase:** Phase 2 — Design complete
 **Last updated:** 2026-12-04
 
 ## Phase tracker
@@ -10,7 +10,7 @@
 |-------|-------|
 | 0. Brainstorming | Done: spec approved 2026-12-04 (incl. bookcase search addition) |
 | 1. Strategy | Done: build verdict, stack, user stories, success criteria |
-| 2. Design (ADRs) | Not started |
+| 2. Design (ADRs) | Done: ADR-001..004, architect + staff-engineer decisions |
 | 3. Planning | Not started |
 | 4. Implementation | Not started |
 | 5. Verification | Not started |
@@ -25,7 +25,8 @@
 
 ## Decisions so far
 
-- Tech stack chosen with the user: C# + Godot 4 (.NET), Compatibility renderer. ADR to be written in Phase 2.
+- Tech stack: C# + Godot 4.7.2 (.NET), Compatibility renderer, .NET 10 SDK, net8.0 target (ADR-001).
+- Architecture: Display + Manager processes, SQLite WAL, engine-free Core (ADR-002); WorkerW + LL hook (ADR-003); metadata sources (ADR-004).
 
 ## Blockers
 

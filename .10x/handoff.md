@@ -1,20 +1,18 @@
 # Handoff
 
-**From:** CTO + Product Manager (Phase 1, Strategy) — 2026-12-04
-**To:** Principal Architect + Staff Engineer (Phase 2, Design)
+**From:** Principal Architect + Staff Engineer (Phase 2, Design) — 2026-12-04
+**To:** Engineering Manager + Senior Engineer (Phase 3, Planning)
 **Feature slug:** `library-display`
 
-## Context
-- Spec (approved, incl. bookcase search §3.8): `.10x/specs/2026-12-04-library-display-design.md`.
-- Verdict: BUILD. Stack: C# + Godot 4.7.2 .NET, Compatibility renderer, .NET 10 SDK, projects target net8.0.
-- Scope + stories: `decisions/product-manager/library-display.md` (US1–US11, S1–S5, MoSCoW).
-- Kill/pivot criteria: `decisions/cto/library-display.md` (wallpaper embedding fails → window mode default; idle budget fails → re-evaluate engine).
+## Read first
+- Spec: `.10x/specs/2026-12-04-library-display-design.md` (milestones §10, risks §11)
+- ADR-001 (engine/runtime), ADR-002 (processes/storage/Core), ADR-003 (desktop embedding/input/see-through/pop-up),
+  ADR-004 (metadata sources/Bulgarian)
+- Components, flows, threading, failure modes: `decisions/architect/library-display.md`
+- Standards + dependency allow-list: `decisions/staff-engineer/library-display.md`
 
-## What Design must produce
-- ADRs: engine/runtime; process + storage architecture (incl. engine-free Core boundary); desktop embedding + input
-  forwarding + see-through; metadata sources + Bulgarian strategy.
-- Component design, data flow, threading model, failure modes; coding standards and cross-cutting concerns.
-
-## Brainstorming facts still relevant
-- Open Library: messy `physical_format`; Bulgarian coverage sparse. Google Books keyless → HTTP 429 (needs user key).
-- User machine: Win10 19045, DISPLAY2 at (1920,6) 1920x1080, RTX 4060. No .NET/Godot installed yet.
+## Planning guidance
+- Sequence risk first: M0 spikes A (embedding + forwarding + pop-up while embedded), B (see-through), C (idle cost),
+  plus D (Microsoft.Data.Sqlite native library loads in a Godot run and in an export).
+- Core (M1) can be built and tested before the Godot toolchain exists (needs only the .NET SDK).
+- Tasks ≤ half a day each, each with a verification step.
