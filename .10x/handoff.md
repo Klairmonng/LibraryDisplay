@@ -1,18 +1,24 @@
 # Handoff
 
-**From:** Principal Architect + Staff Engineer (Phase 2, Design) — 2026-12-04
-**To:** Engineering Manager + Senior Engineer (Phase 3, Planning)
+**From:** Engineering Manager + Senior Engineer (Phase 3, Planning) — 2026-12-04
+**To:** SDE (Phase 4, Implementation) — starting with M0 / T0.1
 **Feature slug:** `library-display`
 
-## Read first
-- Spec: `.10x/specs/2026-12-04-library-display-design.md` (milestones §10, risks §11)
-- ADR-001 (engine/runtime), ADR-002 (processes/storage/Core), ADR-003 (desktop embedding/input/see-through/pop-up),
-  ADR-004 (metadata sources/Bulgarian)
-- Components, flows, threading, failure modes: `decisions/architect/library-display.md`
-- Standards + dependency allow-list: `decisions/staff-engineer/library-display.md`
+## Blocked on
+The user installing the toolchain (instructions given 2026-12-04):
+- .NET 10 SDK (`winget install Microsoft.DotNet.SDK.10`)
+- Godot 4.7.2 .NET (`winget install GodotEngine.GodotEngine.Mono`, or the ".NET" zip from godotengine.org)
+Verify with `dotnet --list-sdks` and `godot --version` (or the Godot exe path) before T0.1.
 
-## Planning guidance
-- Sequence risk first: M0 spikes A (embedding + forwarding + pop-up while embedded), B (see-through), C (idle cost),
-  plus D (Microsoft.Data.Sqlite native library loads in a Godot run and in an export).
-- Core (M1) can be built and tested before the Godot toolchain exists (needs only the .NET SDK).
-- Tasks ≤ half a day each, each with a verification step.
+## Order of work
+1. T0.1 scaffold → T0.2–T0.6 spikes (record verdicts; write a new ADR if any spike fails).
+2. M1 Core tasks can interleave with spikes (only need the .NET SDK).
+3. Then M2 → M3 → M4 → M5 → M6 per `decisions/engineering-manager/library-display.md`.
+
+## Must-read before coding
+- Spec §2–§10; ADR-001..004; architect + staff-engineer + senior-engineer decision files.
+- Review checklist: `decisions/senior-engineer/library-display.md`.
+
+## Remember
+- Write `decisions/sde/library-display.md` as tasks complete (what was built, deviations, tech debt).
+- Ask the user for a free Google Books API key before T1.9/T4.2 (better Bulgarian coverage).
