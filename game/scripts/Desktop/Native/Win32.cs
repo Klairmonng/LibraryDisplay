@@ -1,0 +1,179 @@
+using System.Runtime.InteropServices;
+
+namespace LibraryDisplay.Game.Desktop.Native;
+
+[StructLayout(LayoutKind.Sequential)]
+public struct POINT
+{
+    public int X;
+    public int Y;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct RECT
+{
+    public int Left;
+    public int Top;
+    public int Right;
+    public int Bottom;
+
+    public readonly int Width => Right - Left;
+    public readonly int Height => Bottom - Top;
+    public readonly bool Contains(POINT p) => p.X >= Left && p.X < Right && p.Y >= Top && p.Y < Bottom;
+    public override readonly string ToString() => $"({Left},{Top} {Width}x{Height})";
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct MSLLHOOKSTRUCT
+{
+    public POINT Pt;
+    public uint MouseData;
+    public uint Flags;
+    public uint Time;
+    public nuint ExtraInfo;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct MSG
+{
+    public nint Hwnd;
+    public uint Message;
+    public nuint WParam;
+    public nint LParam;
+    public uint Time;
+    public POINT Pt;
+    public uint Private;
+}
+
+/// <summary>user32 imports. All interop lives under Desktop/Native (staff-engineer standard).</summary>
+internal static unsafe partial class User32
+{
+    private const string Dll = "user32.dll";
+
+    public const int GWL_STYLE = -16;
+    public const long WS_CHILD = 0x40000000L;
+    public const long WS_POPUP = unchecked((int)0x80000000);
+    public const uint SWP_NOZORDER = 0x0004;
+    public const uint SWP_NOACTIVATE = 0x0010;
+    public const uint SWP_FRAMECHANGED = 0x0020;
+    public const uint SWP_SHOWWINDOW = 0x0040;
+    public const uint SMTO_NORMAL = 0x0000;
+    public const int WH_MOUSE_LL = 14;
+    public const uint WM_QUIT = 0x0012;
+    public const uint WM_MOUSEMOVE = 0x0200;
+    public const uint WM_LBUTTONDOWN = 0x0201;
+    public const uint WM_LBUTTONUP = 0x0202;
+    public const uint WM_RBUTTONDOWN = 0x0204;
+    public const uint WM_RBUTTONUP = 0x0205;
+    public const uint WM_MBUTTONDOWN = 0x0207;
+    public const uint WM_MBUTTONUP = 0x0208;
+    public const uint WM_MOUSEWHEEL = 0x020A;
+    public const uint SPI_GETDESKWALLPAPER = 0x0073;
+    public const uint SPI_SETDESKWALLPAPER = 0x0014;
+
+    [LibraryImport(Dll, EntryPoint = "FindWindowW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+    public static partial nint FindWindow(string? className, string? windowName);
+
+    [LibraryImport(Dll, EntryPoint = "FindWindowExW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
+    public static partial nint FindWindowEx(nint parent, nint childAfter, string? className, string? windowName);
+
+    [LibraryImport(Dll, EntryPoint = "SendMessageTimeoutW", SetLastError = true)]
+    public static partial nint SendMessageTimeout(nint hwnd, uint msg, nuint wParam, nint lParam, uint flags, uint timeoutMs, out nuint result);
+
+    [LibraryImport(Dll, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool EnumWindows(delegate* unmanaged<nint, nint, int> callback, nint lParam);
+
+    [LibraryImport(Dll, SetLastError = true)]
+    public static partial nint SetParent(nint child, nint newParent);
+
+    [LibraryImport(Dll)]
+    public static partial nint GetParent(nint hwnd);
+
+    [LibraryImport(Dll, EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
+    public static partial nint GetWindowLongPtr(nint hwnd, int index);
+
+    [LibraryImport(Dll, EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
+    public static partial nint SetWindowLongPtr(nint hwnd, int index, nint value);
+
+    [LibraryImport(Dll, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetWindowPos(nint hwnd, nint insertAfter, int x, int y, int cx, int cy, uint flags);
+
+    [LibraryImport(Dll, SetLastError = true)]
+    public static partial int MapWindowPoints(nint from, nint to, ref RECT points, uint count);
+
+    [LibraryImport(Dll, EntryPoint = "GetClassNameW", SetLastError = true)]
+    public static partial int GetClassName(nint hwnd, char* buffer, int maxCount);
+
+    [LibraryImport(Dll)]
+    public static partial nint WindowFromPoint(POINT point);
+
+    [LibraryImport(Dll, EntryPoint = "SetWindowsHookExW", SetLastError = true)]
+    public static partial nint SetWindowsHookEx(int hookId, delegate* unmanaged<int, nint, nint, nint> proc, nint module, uint threadId);
+
+    [LibraryImport(Dll, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool UnhookWindowsHookEx(nint hook);
+
+    [LibraryImport(Dll)]
+    public static partial nint CallNextHookEx(nint hook, int code, nint wParam, nint lParam);
+
+    [LibraryImport(Dll, EntryPoint = "GetMessageW")]
+    public static partial int GetMessage(out MSG msg, nint hwnd, uint filterMin, uint filterMax);
+
+    [LibraryImport(Dll, EntryPoint = "PostThreadMessageW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool PostThreadMessage(uint threadId, uint msg, nuint wParam, nint lParam);
+
+    [LibraryImport(Dll)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetForegroundWindow(nint hwnd);
+
+    [LibraryImport(Dll)]
+    public static partial nint GetForegroundWindow();
+
+    [LibraryImport(Dll)]
+    public static partial uint GetWindowThreadProcessId(nint hwnd, out uint processId);
+
+    [LibraryImport(Dll)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool AttachThreadInput(uint attach, uint attachTo, [MarshalAs(UnmanagedType.Bool)] bool doAttach);
+
+    [LibraryImport(Dll)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool BringWindowToTop(nint hwnd);
+
+    [LibraryImport(Dll)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool IsWindow(nint hwnd);
+
+    [LibraryImport(Dll, EntryPoint = "SystemParametersInfoW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SystemParametersInfo(uint action, uint param, char* value, uint winIni);
+
+    [LibraryImport(Dll, EntryPoint = "keybd_event")]
+    public static partial void KeybdEvent(byte vk, byte scan, uint flags, nuint extraInfo);
+
+    /// <summary>Class name of a window, or an empty string.</summary>
+    public static string ClassNameOf(nint hwnd)
+    {
+        if (hwnd == 0)
+        {
+            return string.Empty;
+        }
+
+        var buffer = stackalloc char[128];
+        var length = GetClassName(hwnd, buffer, 128);
+        return length > 0 ? new string(buffer, 0, length) : string.Empty;
+    }
+}
+
+internal static partial class Kernel32
+{
+    [LibraryImport("kernel32.dll")]
+    public static partial uint GetCurrentThreadId();
+
+    [LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleW", StringMarshalling = StringMarshalling.Utf16)]
+    public static partial nint GetModuleHandle(string? moduleName);
+}
