@@ -2,7 +2,7 @@
 
 **Feature slug:** `library-display`
 **Date:** 2026-12-04
-**Status:** Approved in brainstorming (all four design sections); awaiting final review of this document
+**Status:** Approved by the user on 2026-12-04 (with the bookcase-search addition, §3.8)
 **Author:** 10x-Team (brainstorming with the user)
 
 ---
@@ -36,6 +36,7 @@ books are **Bulgarian**; all book data (titles, authors, spines, summaries, sear
 | 7 | Bulgarian | Book data in Bulgarian/Cyrillic fully supported; **interface is English only** (no UI localisation) |
 | 8 | Tech stack | **C# + Godot 4 (.NET build), Compatibility (OpenGL) renderer** |
 | 9 | Structure | One app, two processes: always-on Display + on-demand Manager, sharing local storage |
+| 10 | Bookcase search (added at spec review, 2026-12-04) | Search books/authors/genres from a pop-up; travel to the bookcase: **near → glide, far → the bookcases in between collapse into slivers** so any trip takes ~1 s; the found book glows and is pulled out |
 
 ### 1.2 Goals (v1)
 
@@ -103,10 +104,12 @@ input forwarding, monitor placement, see-through, pause detection), tray, Manage
 
 ### 2.3 Runtime versions
 
-Godot: the latest **stable** Godot 4.x **.NET** build at the start of implementation (expected 4.7 or 4.8),
-with the .NET SDK major version that build requires (8 or 10). Core targets the same .NET version. The exact
-versions are pinned in an ADR during Phase 2 and in `global.json`. Renderer: **Compatibility (OpenGL 3.3)** —
-lightest on the GPU and the renderer with reliable per-pixel window transparency on Windows.
+Godot **4.7.2 .NET** (current stable on 2026-12-04; 4.8 is in beta) with the **.NET 10 SDK** (current LTS).
+GodotSharp 4.7.2 targets `net8.0`, so the projects target `net8.0` and run on the installed .NET 10 runtime;
+.NET 8 itself went out of support in November 2026, so it is not installed unless the M0 spike shows it is needed.
+When Godot 4.8 (which requires .NET 10) is stable, upgrade and retarget to `net10.0`. Recorded in ADR-001 and
+pinned in `global.json`. Renderer: **Compatibility (OpenGL 3.3)** — lightest on the GPU and the renderer with
+reliable per-pixel window transparency on Windows.
 
 ### 2.4 Inter-process messages
 
@@ -196,8 +199,42 @@ Idle ──hover──► Hovered ──click──► PullingOut ──► Insp
   **Audiobook:** the case opens like a CD case with the summary on the inside of the lid. Button becomes **[Close]**.
 - **Put back:** reverse path into its slot (~0.7 s). Triggered by the button, clicking empty space, or Esc
   (window mode). Selecting a different book puts the current one back first. One book out at a time.
+- **Travelling** (from search, §3.8) is a separate state: input is ignored until arrival, then it hands over to
+  *Inspecting* (book picked) or *Idle* (genre picked).
 
-### 3.7 Look, moods and background
+### 3.8 Bookcase search and travel
+
+**Opening the search.** A wallpaper cannot receive typing, so search happens in a small pop-up search box
+(a separate native top-level window owned by the Display process, positioned at the top-centre of the
+Display's monitor). It opens from:
+- a magnifier sign at the bottom-right of the scene (mouse, works in wallpaper mode),
+- tray → **Find a book…**,
+- a global hotkey, default **Ctrl+Alt+F** (changeable in settings; if another app already owns it, the hotkey is
+  disabled and settings say so),
+- in window mode also **Ctrl+F** or **/**.
+Esc or clicking outside closes it. If the M0 spike shows a native pop-up cannot be shown while the main window is
+embedded as wallpaper, the fallback is the Manager process in a compact `--search` mode (same UI, ~1–2 s to open).
+
+**Matching** (pure function `LibrarySearch.Query(text, library) → results` in Core):
+- Fields: title, subtitle, authors, genre names.
+- Case-insensitive; Latin diacritics ignored; Cyrillic case-folded.
+- **Latin ↔ Cyrillic transliteration** (Bulgarian Streamlined System): the query is also matched in the other
+  script, so `vazov` finds *Вазов* and `под игото` / `pod igoto` both find *Под игото*.
+- Ranking: title starts with query > a title word starts with query > author word starts with query > genre name
+  match > substring anywhere. Ties → title order. Results update as you type (top 8), each showing a mini spine
+  colour chip, title, author and genre. ↑ ↓ Enter or click picks.
+
+**Travel** (distance `d` = number of bookcase units between the centred unit and the target unit):
+- If a book is pulled out, it is put back first (quick 0.3 s version).
+- `d ≤ 2` → **glide**: the normal carousel glide, 0.4 s + 0.15 s per unit, ease-out.
+- `d ≥ 3` → **collapse travel**: the units in between shrink sideways into thin slivers (~8 % width) in a quick
+  staggered wave, the row whooshes to the target (ease-in-out, ~1.0 s total regardless of distance), then the
+  slivers spring back to full width (~0.35 s) as the target settles in the centre.
+- **Arrival:** the target bookcase does a small settle bounce. A picked **book** glows and is then pulled out
+  automatically (enters *Inspecting*); a picked **genre** makes its sign glow briefly.
+- Clicking or scrolling during travel is ignored until arrival (no queued trips).
+
+### 3.9 Look, moods and background
 
 - Warm key light from the top-left, soft fill, one directional shadow, vignette tinted by the mood.
 - **Moods** (tray → Mood ▸, and in Manager settings). Each mood sets background colour, accent/glow colour and light warmth:
@@ -337,7 +374,8 @@ CREATE INDEX ix_books_isbn13 ON books(isbn13);
 - **Backups:** on Display start, if the DB changed since the last backup, SQLite online backup to
   `backups\library-YYYYMMDD-HHMMSS.db`; keep the newest 5.
 - **settings.json:** monitor (device name, with index fallback), mode, mood, custom colour, per-mood background
-  style + opacity, spine text direction, start-with-Windows, pause-on-battery, max fps (60), Google API key as a
+  style + opacity, spine text direction, search hotkey (default Ctrl+Alt+F), start-with-Windows, pause-on-battery,
+  max fps (60), Google API key as a
   **DPAPI (CurrentUser)-encrypted** base64 blob.
 
 ---
@@ -414,12 +452,13 @@ Logs: rolling text files in `logs\` (7 days); never contain the API key or mouse
 - **Core unit tests (xUnit), no network:** format normalisation table (§4.3), ISBN parsing/checksums,
   dimension parsing (cm/inches), thickness rules, genre suggestion (EN + BG keywords), summary shortening
   (Latin, Cyrillic, HTML, long first sentence), colour extraction on synthetic pixel buffers, rainbow ordering,
-  shelf layout packing, repository + migrations on a temp database, provider JSON parsing against **recorded
+  shelf layout packing, search ranking + Latin↔Cyrillic transliteration, travel planning (glide vs collapse by
+  distance), repository + migrations on a temp database, provider JSON parsing against **recorded
   fixtures** (Open Library search/editions/work, Google Books volumes), IPC message (de)serialisation.
   Live-API smoke tests exist but are excluded by default.
 - **Screenshot mode:** `LibraryDisplay.exe --screenshot <scenario> --out <file.png>` renders a seeded demo library
   (~60 books, generated covers, Bulgarian and English titles, every format) in states: idle, hover, pulled-out,
-  open (book, Kindle, audiobook), each mood, see-through. Used for visual review in QA.
+  open (book, Kindle, audiobook), each mood, see-through, search pop-up, mid-collapse travel. Used for visual review in QA.
 - **Manual checklist:** wallpaper embedding on DISPLAY2, click/drag/wheel forwarding, fallback to window mode,
   full-screen pause/resume, lock/unlock, monitor unplug, start with Windows, measured idle GPU/CPU/RAM
   (Windows performance counters over 60 s).
@@ -430,12 +469,12 @@ Logs: rolling text files in `logs\` (7 days); never contain the API key or mouse
 
 | Milestone | Content | Exit criterion |
 |-----------|---------|----------------|
-| **M0 Toolchain + spikes** | Install .NET SDK + Godot .NET; spike A: Godot window embedded as wallpaper on DISPLAY2 with click forwarding; spike B: see-through window (Compatibility renderer); spike C: idle GPU/CPU in low-processor mode | All three proven, or a new ADR adjusting the design (e.g. window mode becomes the default) |
+| **M0 Toolchain + spikes** | Install .NET SDK + Godot .NET; spike A: Godot window embedded as wallpaper on DISPLAY2 with click forwarding, plus a native pop-up window opened while embedded; spike B: see-through window (Compatibility renderer); spike C: idle GPU/CPU in low-processor mode | All proven, or a new ADR adjusting the design (e.g. window mode becomes the default, or search uses the Manager `--search` fallback) |
 | **M1 Core** | Model, storage + migrations, providers, normalisation, genre, summary, colour, layout + tests | Core tests green |
 | **M2 Static scene** | Bookcases, format meshes, spine baking, layout → scene, carousel + navigation, moods (solid), demo library, screenshot mode | Screenshots of all genres/formats/moods look right |
-| **M3 Interaction** | Hover glow, pull out, inspect drag, open/close (book, Kindle, audiobook), put back, window-mode keys | Smooth at 60 fps; screenshots of each state |
+| **M3 Interaction** | Hover glow, pull out, inspect drag, open/close (book, Kindle, audiobook), put back, window-mode keys, search pop-up + glide/collapse travel | Smooth at 60 fps; screenshots of each state |
 | **M4 Manager** | Search → format → edition → confirm → save; manual entry (file/URL); manage list; genres editor; settings | Add an English and a Bulgarian book end-to-end |
-| **M5 Desktop** | Tray, IPC, wallpaper mode + input forwarding, see-through (both modes), pausing, start with Windows, backups, logs | Manual checklist passes on the user's machine |
+| **M5 Desktop** | Tray, IPC, wallpaper mode + input forwarding, search hotkey + pop-up in wallpaper mode, see-through (both modes), pausing, start with Windows, backups, logs | Manual checklist passes on the user's machine |
 | **M6 Verify + package** | QA report, security review, perf measurement, Godot Windows export to a portable folder/zip | QA + security sign-off |
 
 ## 11. Risks
@@ -448,3 +487,5 @@ Logs: rolling text files in `logs\` (7 days); never contain the API key or mouse
 | Windows 11 24H2+ wallpaper layering | Medium (future) | Detect both layouts; documented as best-effort until tested on 24H2 |
 | Low-level mouse hook removed by Windows if slow | Low | Callback only enqueues; work happens on the main thread |
 | Idle cost higher than budget | Low | Spike C measures early; render loop disabled when paused |
+| Native pop-up window misbehaves while the main window is embedded | Medium | Covered by spike A; fallback = Manager `--search` compact mode |
+| Search hotkey already taken by another app | Low | Configurable; failure shown in settings; magnifier sign + tray always work |
