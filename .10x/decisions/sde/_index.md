@@ -1,7 +1,9 @@
-# sde — Decisions Index
+# SDE — Decisions Index
 
-Cross-cutting principles for this role, plus the list of active features.
+## Cross-cutting principles
+- Rules in Core with tests first; Godot adapters stay thin.
+- Spike code is temporary and listed as tech debt until replaced.
+- Every milestone ends with the build log updated (built, deviations, findings, debt, how to run).
 
 ## Active features
-
-- `library-display` — v1 of the 3D hand-drawn book library (Phase 0: brainstorming, nothing decided yet)
+- [`library-display`](library-display.md) — M0 done 2026-12-04 (all spikes pass; see-through 2D-UI caveat). Next: M1 Core.
