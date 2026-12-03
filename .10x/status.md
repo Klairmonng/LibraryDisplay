@@ -1,15 +1,15 @@
 # Project Status — libraryDisplay
 
 **Feature:** `library-display` (v1)
-**Current phase:** Phase 0 — Brainstorming: spec written, awaiting user review
+**Current phase:** Phase 1 — Strategy complete
 **Last updated:** 2026-12-04
 
 ## Phase tracker
 
 | Phase | State |
 |-------|-------|
-| 0. Brainstorming | Spec written (`.10x/specs/2026-12-04-library-display-design.md`); awaiting user review |
-| 1. Strategy | Not started |
+| 0. Brainstorming | Done: spec approved 2026-12-04 (incl. bookcase search addition) |
+| 1. Strategy | Done: build verdict, stack, user stories, success criteria |
 | 2. Design (ADRs) | Not started |
 | 3. Planning | Not started |
 | 4. Implementation | Not started |
@@ -29,5 +29,4 @@
 
 ## Blockers
 
-- Waiting on the user to review the spec before Phase 1 (Strategy).
-- Before Phase 4 (M0): install the .NET SDK and the Godot .NET editor (needs user approval for installs).
+- Before Phase 4 (M0): the user installs the .NET 10 SDK and Godot 4.7.2 .NET (install steps given to the user 2026-12-04).
