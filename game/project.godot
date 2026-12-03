@@ -1,0 +1,25 @@
+; Engine configuration file.
+config_version=5
+
+[application]
+
+config/name="Library Display"
+run/main_scene="res://scenes/spike.tscn"
+config/features=PackedStringArray("4.7", "C#", "GL Compatibility")
+run/low_processor_mode=true
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/per_pixel_transparency/allowed=true
+window/subwindows/embed_subwindows=false
+
+[dotnet]
+
+project/assembly_name="LibraryDisplay"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
