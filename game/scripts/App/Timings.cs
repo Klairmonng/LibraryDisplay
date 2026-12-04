@@ -1,0 +1,17 @@
+namespace LibraryDisplay.Game.App;
+
+/// <summary>Animation durations and easing in one place (staff-engineer conventions).</summary>
+public static class Timings
+{
+    /// <summary>Carousel glide to a neighbouring unit (spec §3.1: ~0.4 s, ease-out, slight overshoot).</summary>
+    public const double GlideSeconds = 0.45;
+
+    /// <summary>Back-easing overshoot strength is fixed in Godot; this caps how far a long glide may overshoot.</summary>
+    public const double MaxGlideSeconds = 0.9;
+
+    /// <summary>Extra glide time per additional unit travelled (multi-unit jumps via a genre sign).</summary>
+    public const double GlidePerExtraUnitSeconds = 0.08;
+
+    /// <summary>Cover textures fetched after the carousel settles on a unit.</summary>
+    public const double CoverRefreshDelaySeconds = 0.05;
+}
