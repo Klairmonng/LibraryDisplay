@@ -55,6 +55,8 @@ T0.1 scaffold ─┬─► M0 spikes (T0.2–T0.6) ─────────�
 | T2.11 | Checkpoint: focus view (click bookcase, zoom, wheel scroll, back) + bigger spine text | 0.5 | Screenshot `focus` |
 | T2.12 | Checkpoint: drag a book to reorder (manual genre) + "Sort by colour" | 0.5 | Scenario `drag` + manual check |
 
+T2.9–T2.12 built 2026-12-04 (commits feac9fa, 50d2fbe, 4387b87); second M2 checkpoint with the user pending.
+
 ### M3 — Interaction
 | ID | Task | Est | Verify |
 |----|------|-----|--------|

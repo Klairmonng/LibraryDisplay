@@ -1,7 +1,7 @@
 # Project Status — libraryDisplay
 
 **Feature:** `library-display` (v1)
-**Current phase:** Phase 4 — Implementation: M0–M2 built; M2 user checkpoint (screenshots) pending
+**Current phase:** Phase 4 — Implementation: M0–M2 built; M2 checkpoint changes (T2.9–T2.12) built, second checkpoint pending
 **Last updated:** 2026-12-04
 
 ## Phase tracker
@@ -12,7 +12,7 @@
 | 1. Strategy | Done: build verdict, stack, user stories, success criteria |
 | 2. Design (ADRs) | Done: ADR-001..004, architect + staff-engineer decisions |
 | 3. Planning | Done: task list below |
-| 4. Implementation | In progress: M0 + M1 done; M2 built 2026-12-04, awaiting checkpoint |
+| 4. Implementation | In progress: M0 + M1 done; M2 built 2026-12-04, checkpoint feedback implemented (spread, decorations, manual order, focus view, readable spines) |
 | 5. Verification | Not started |
 | 6. Delivery | Not started |
 
@@ -32,7 +32,7 @@
 
 ## Blockers
 
-- M2 checkpoint: user to review screenshots (sparse shelves question).
+- M2 second checkpoint: user to try the focus view, drag-to-reorder and decorations (screenshots + `--demo --windowed`).
 - User OK needed to download Sofia Sans + PT Serif (SIL OFL) into `game/assets/fonts/`.
 - Google Books key from the user still wanted before T4.2 (T1.9 used hand-built fixtures).
 

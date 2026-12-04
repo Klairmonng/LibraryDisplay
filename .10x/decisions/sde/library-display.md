@@ -155,3 +155,34 @@ dotnet build game/LibraryDisplay.csproj
 <Godot console exe> --path game -- --demo --windowed          # the Display with the sample library
 .\tools\screenshots.ps1                                        # review set → screenshots\contact-sheet.png
 ```
+
+## M2 checkpoint changes (T2.9–T2.12) — 2026-12-04
+
+User feedback on the M2 screenshots: spread books over the shelves, add decorations, allow manual sorting, make
+titles readable, click a bookcase to focus on it. Decisions recorded in spec §12.
+
+### Built
+- **Core:** `ShelfLayout.Spread` (last unit balanced over all shelves, full units packed, odd shelves right-aligned),
+  `Arrange` (owner's slots, overflow pushes on), `ComputeLibrary(…, slots, decorate)`; `ManualArrangement`
+  (`FromPlacements`, `Move`, `InsertionIndex`, `SlotOf`, `SameAs`); `DecorationPlanner` (deterministic SplitMix64 per
+  genre/unit/shelf, ≤ 1 lamp per unit, no kind twice on a shelf); `BookcaseUnitSpec.ShelfAt`, `CarouselModel.UnitAt`;
+  migration v2 (`genres.order_mode`, `shelf_positions` with change-count triggers); `ShelfOrderRepository`;
+  `AppSettings.ShowDecorations` (default on). Tests: 456 passing.
+- **Scene:** `DecorationModels` (primitives merged per material via SurfaceTool, cached per kind × variant; brick
+  figures on the 8 mm stud grid shown 1.5×, only uncovered studs emitted); lamps carry a short unshadowed downlight
+  (an omni light leaked through the shelf boards). `CarouselRig` focus pose (fills the width + 35 mm, ≈ 1.8 shelves
+  visible, wheel = one shelf pitch, clamped from floor to sign), pose tween, `HudButton` (camera-fixed 3D buttons:
+  "All bookcases", "Sort by colour"). `LibraryScene`: math picking on the spine plane (no colliders per book), drag
+  state machine (6 px threshold, book lifts 7 cm, drop marker, edge auto-scroll), save + `Relayout` (nodes reused,
+  books tween; bookcases/signs rebuilt only if a genre's unit count changed). Spines: title uses 80 % of the spine,
+  keeps the author only down to 85 % size, shrinks alone to 55 % before ellipsis, soft halo; cache version 2.
+- **Screenshots:** `focus`, `focus-low`, `click-focus`, `drag-hold`, `drag` (drag scenarios use their own data root
+  and reset manual orders first). `screenshots.ps1` took only the first name; fixed with ValueFromRemainingArguments.
+
+### Notes
+- The Display writes `shelf_positions`, which bumps `change_count`; when the Display starts watching the change count
+  for Manager edits (M4/M5) it must ignore its own writes.
+- Covers still go to the last book of each shelf; on right-aligned shelves that book's front faces the side panel.
+  Harmless (cloth cover shows), tidy in M3 when covers are reworked for pull-out.
+- Plain click on a book in the focus view does nothing yet; pull-out is T3.2.
+
