@@ -48,6 +48,8 @@ public sealed class DimensionParserTests
     [InlineData("8 1/2 x 5 1/2 x 1 inches", 215.9, 139.7, 25.4)]
     [InlineData("235 x 155 x 30 mm", 235, 155, 30.0)]
     [InlineData("9.3 x 6.1 x 1.3 in", 236.2, 154.9, 33.0)]
+    [InlineData("22.86 x 1.83 x 15.24 centimeters", 228.6, 152.4, 18.3)]
+    [InlineData("1 x 4 x 6.5 inches", 165.1, 101.6, 25.4)]
     public void Parse_ThreeNumbers_HeightWidthThickness(string text, double h, double w, double t)
     {
         var d = DimensionParser.Parse(text);

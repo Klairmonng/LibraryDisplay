@@ -15,8 +15,8 @@ public static partial class DimensionParser
     public const double MaxHeightMm = 600;
 
     /// <summary>
-    /// "a x b [x c] unit": the larger of the first two numbers is the height, the smaller the width, the third the
-    /// thickness. A single number is a height. Unknown unit → centimetres (the common library convention).
+    /// "a x b [x c] unit" in any order (catalogues disagree): largest = height, next = width, smallest = thickness.
+    /// A single number is a height. Unknown unit → centimetres (the common library convention).
     /// </summary>
     public static Dimensions Parse(string? text)
     {
@@ -32,22 +32,18 @@ public static partial class DimensionParser
             return default;
         }
 
-        var mm = numbers.Select(n => n * factor).ToList();
-        double height, width;
-        double? thickness = mm.Count >= 3 ? mm[2] : null;
-        if (mm.Count == 1)
-        {
-            return InRange(mm[0]) ? new Dimensions(Round(mm[0]), null, null) : default;
-        }
-
-        height = Math.Max(mm[0], mm[1]);
-        width = Math.Min(mm[0], mm[1]);
-        if (!InRange(height))
+        var mm = numbers.Take(3).Select(n => n * factor).OrderByDescending(n => n).ToList();
+        if (!InRange(mm[0]))
         {
             return default;
         }
 
-        return new Dimensions(Round(height), Round(width), thickness is { } t && t > 0 && t < height ? Round(t) : null);
+        return mm.Count switch
+        {
+            1 => new Dimensions(Round(mm[0]), null, null),
+            2 => new Dimensions(Round(mm[0]), Round(mm[1]), null),
+            _ => new Dimensions(Round(mm[0]), Round(mm[1]), mm[2] > 0 ? Round(mm[2]) : null),
+        };
     }
 
     /// <summary>One length such as "24.00 cm", "9.5 inches" or "15 мм"; null if unreadable.</summary>
