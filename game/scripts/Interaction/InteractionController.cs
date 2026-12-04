@@ -193,6 +193,7 @@ public partial class InteractionController : Node
         }
         else
         {
+            EnterIdle();
             Changed();
         }
     }
@@ -316,7 +317,7 @@ public partial class InteractionController : Node
 
             if (book.Book.Format == BookFormat.Ebook)
             {
-                // E-ink refresh: a brief dark flash, then the summary on the screen.
+                // E-ink refresh: a short pause, then the summary replaces the cover on the screen.
                 _tween?.Kill();
                 _tween = CreateTween();
                 _tween.TweenMethod(Callable.From<float>(t => _openAmount = t), 0f, 1f, Timings.ScreenRefreshSeconds);
@@ -392,12 +393,17 @@ public partial class InteractionController : Node
                 travel();
                 return;
             case InteractionState.Idle:
-                _host.Rig.Locked = false;
-                _dim.Visible = false;
+                EnterIdle();
                 break;
         }
 
         Changed();
+    }
+
+    private void EnterIdle()
+    {
+        _host.Rig.Locked = false;
+        SetDim(0);
     }
 
     // ── Poses ──────────────────────────────────────────────────────────────────────────────────────────────
