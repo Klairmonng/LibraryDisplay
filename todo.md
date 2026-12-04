@@ -1,17 +1,18 @@
 # Todo
 ## Now
-- Merge `feature/m1-core` → `dev` (PR on GitHub `Klairmonng/libraryDisplay`)
-- T2.1: new branch `feature/m2-scene` off `dev`; `game/scripts/App/` Bootstrap autoload + AppServices, arg routing, file log sink (`logs\`, 7 days), demo library seeder (~60 books EN+BG, all formats); remove SpikeRunner
-- T2.2: BookcaseNode (procedural painted wood), environment, lights, camera
-- T2.3/T2.4: BookMeshFactory (hardcover/paperback/mass market; Kindle, audiobook)
+- Second M2 checkpoint: get the user's verdict on `screenshots\contact-sheet.png` (focus, drag, decorations, spine text) and their hands-on try (`--demo --windowed`); apply feedback in `game/scripts/Scene/*` / `src/LibraryDisplay.Core/Layout/*`
+- If approved: download Sofia Sans + PT Serif (SIL OFL) into `game/assets/fonts/` with licence texts (`SofiaSans-{Regular,Bold}.ttf`, `PTSerif-{Regular,Bold}.ttf`)
+- Push `feature/m2-scene`, PR into `dev`
 ## Next
-- T2.5 SpineBaker + covers (Sofia Sans / PT Serif fonts, SIL OFL), T2.6 LibraryScene, T2.7 CarouselRig + MoodController, T2.8 ScreenshotRunner → user checkpoint (screenshots)
-- M3 interaction (T3.1–T3.6)
+- M3 interaction (T3.1–T3.6) in the focus view: plain click on a book → pull-out/inspect/open (`BookNode.FrontHinge`, `LibraryScene.PointerUp` has the hook), PageRenderer, search pop-up + TravelPlanner
+- Covers: pick the book whose front faces open space (right-aligned shelves) in `LibraryScene.RefreshCoversAsync`
 ## Later
-- M4 Manager, M5 Desktop integration, M6 verify + package (see `.10x/decisions/engineering-manager/library-display.md`)
+- M4 Manager (ShowDecorations toggle in settings UI), M5 Desktop integration (vignette into 3D for see-through; delete `SpikeRunner`; change watcher must ignore the Display's own `shelf_positions` writes), M6 verify + package
 - Tech debt from M1: re-record Google fixtures with a real key; case-insensitive genre-name duplicate check in Manager; optional `ъ`→`u` search alternative
+- Ember mood very orange (`game/scripts/Scene/MoodController.cs`)
 ## Blocked / needs decision
-- User's free Google Books API key (needed by T4.2; instructions to be given then)
+- User: second M2 checkpoint verdict
+- User: OK to download the two OFL font families
+- User's free Google Books API key (needed by T4.2)
 ## Done (last session)
-- Repo on GitHub (private), `dev` + `feature/m1-core` branches
-- M1 Core T1.1–T1.10: 390 tests green, team state updated
+- T2.9–T2.12: spread over shelves, decorations, manual order (drag + "Sort by colour"), focus view, bigger spine titles; 456 tests; all 17 screenshot scenarios render

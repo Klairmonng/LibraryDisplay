@@ -5,13 +5,15 @@ Windows desktop app showing the user's owned books as a cozy 3D library (genre b
 - Godot 4.7.2 .NET (Mono), Compatibility (GL) renderer, low_processor_mode. Project in `game/`.
 - C# net10.0 (ADR-005). `src/LibraryDisplay.Core` = engine-free rules (Domain, Settings, Storage, Metadata, Colors, Layout, Search, Ipc, Infrastructure); `src/LibraryDisplay.Core.Tests` = xunit.v3.
 - Two processes (ADR-002): always-on Display + on-demand Manager (`--manager`), shared SQLite (Microsoft.Data.Sqlite, WAL) in `%LOCALAPPDATA%\LibraryDisplay\`.
+- Godot layer: `game/scripts/App/` (Bootstrap = main-scene root in `scenes/main.tscn`, AppServices, FileLogSink), `Scene/` (LibraryScene = picking/drag/relayout, CarouselRig = overview+focus camera, HudButton, BookMeshFactory, DecorationModels, SpineBaker, MoodController…), `Tools/ScreenshotRunner`.
 - Desktop interop only in `game/scripts/Desktop/` (WallpaperHost, MouseForwarder, ForegroundHelper, DesktopWallpaperReader, Native/Win32.cs).
 - Spike harness `game/scripts/Spikes/SpikeRunner.cs`; scripts in `tools/spike/`.
 
 ## Commands
 - Build/test Core: `dotnet build`, `dotnet test` (SDK 10.0.404 via global.json; MTP runner).
+- Run Display: `<godot console exe> --path game -- --demo --windowed`. Review shots: `.\tools\screenshots.ps1 [scenario…]` → `screenshots\contact-sheet.png` (scenarios: idle, closeup, focus, focus-low, click-focus, drag-hold, drag, multi, last, empty, glide, click-sign, mood-*).
 - Live API smoke tests (explicit only): `dotnet test --project src/LibraryDisplay.Core.Tests -- --explicit only`.
-- Godot C# build: `<godot console exe> --headless --path game --build-solutions --quit`. Exe: `$LOCALAPPDATA/Microsoft/WinGet/Packages/GodotEngine.GodotEngine.Mono_Microsoft.Winget.Source_8wekyb3d8bbwe/Godot_v4.7.2-stable_mono_win64/Godot_v4.7.2-stable_mono_win64_console.exe`.
+- Godot C# build: `dotnet build game/LibraryDisplay.csproj` (the headless `--build-solutions --quit` hung once). Exe: `$LOCALAPPDATA/Microsoft/WinGet/Packages/GodotEngine.GodotEngine.Mono_Microsoft.Winget.Source_8wekyb3d8bbwe/Godot_v4.7.2-stable_mono_win64/Godot_v4.7.2-stable_mono_win64_console.exe`.
 - Commits: `git -c user.name=klairmonng -c user.email=<user email> commit ...` (no global git identity). Conventional Commits.
 - GitHub: private repo `Klairmonng/libraryDisplay`; gh CLI at `C:\Program Files\GitHub CLI\gh.exe` (may not be on PATH in Bash).
 - Branches: `main` (releases) ← `dev` (integration) ← `feature/<topic>` branched off `dev` (user's rule). Never commit work directly to main.
@@ -29,6 +31,7 @@ Windows desktop app showing the user's owned books as a cozy 3D library (genre b
 - net10.0 not net8.0: .NET 8 out of support; Godot 4.7.2 runs fine on it (ADR-005).
 - Open Library default; Google Books needs user's own key (keyless returns 429) (ADR-004).
 - Google key stored DPAPI-encrypted in settings.json.
+- M2 checkpoint (spec §12): last unit of a genre spreads over all shelves; Core plans decorations; drag-to-reorder makes a genre manual (`shelf_positions`), "Sort by colour" resets; click a bookcase → focus view (fills width, wheel scrolls shelves).
 
 ## How we work
 - Team workflow via 10x-Team skill; state in `.10x/` (status.md, handoff.md, decisions/).
