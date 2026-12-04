@@ -204,6 +204,41 @@ public sealed class ManualArrangementTests
     }
 
     [Fact]
+    public void InsertionIndex_CountsBookCentresLeftOfTheDrop_SkippingTheMovingBook()
+    {
+        var size = new BookSize(200, 130, 20);
+        var shelf = new[]
+        {
+            new BookPlacement(1, 0, 0, 0, size, 1),   // centre 10
+            new BookPlacement(2, 0, 0, 22, size, 1),  // centre 32 (moving)
+            new BookPlacement(3, 0, 0, 44, size, 1),  // centre 54
+        };
+
+        Assert.Equal(0, ManualArrangement.InsertionIndex(shelf, 5, movingBookId: 2));
+        Assert.Equal(1, ManualArrangement.InsertionIndex(shelf, 40, movingBookId: 2));
+        Assert.Equal(2, ManualArrangement.InsertionIndex(shelf, 800, movingBookId: 2));
+        Assert.Equal(0, ManualArrangement.InsertionIndex([], 300, movingBookId: 2));
+    }
+
+    [Fact]
+    public void SlotOf_SecondUnitThirdShelf_IsShelfCountPlusTwo()
+    {
+        Assert.Equal(7, ManualArrangement.SlotOf(unitInGenre: 1, shelf: 2, shelfCount: 5));
+    }
+
+    [Fact]
+    public void SameAs_ComparesEveryBook()
+    {
+        var a = new Dictionary<long, ShelfSlot> { [1] = new(0, 0), [2] = new(0, 1) };
+        var b = new Dictionary<long, ShelfSlot> { [2] = new(0, 1), [1] = new(0, 0) };
+        var c = new Dictionary<long, ShelfSlot> { [1] = new(0, 1), [2] = new(0, 0) };
+
+        Assert.True(ManualArrangement.SameAs(a, b));
+        Assert.False(ManualArrangement.SameAs(a, c));
+        Assert.False(ManualArrangement.SameAs(a, new Dictionary<long, ShelfSlot> { [1] = new(0, 0) }));
+    }
+
+    [Fact]
     public void Move_DoesNotChangeTheInput()
     {
         var slots = new Dictionary<long, ShelfSlot> { [1] = new(0, 0), [2] = new(0, 1) };

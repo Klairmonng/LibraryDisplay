@@ -39,6 +39,21 @@ public sealed record BookcaseUnitSpec
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(shelf, ShelfCount);
         return PlinthMm + ShelfBoardMm + ((ShelfCount - 1 - shelf) * (ShelfClearHeightMm + ShelfBoardMm));
     }
+
+    /// <summary>The shelf whose open space (floor to the board above) contains a height, or null (boards, plinth, crown).</summary>
+    public int? ShelfAt(double yMm)
+    {
+        for (var shelf = 0; shelf < ShelfCount; shelf++)
+        {
+            var floor = ShelfFloorMm(shelf);
+            if (yMm >= floor && yMm <= floor + ShelfClearHeightMm)
+            {
+                return shelf;
+            }
+        }
+
+        return null;
+    }
 }
 
 /// <summary>Where one book stands: unit index within its genre, shelf (0 = top), left edge from the unit's inner left.</summary>

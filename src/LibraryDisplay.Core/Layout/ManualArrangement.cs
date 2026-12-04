@@ -48,6 +48,27 @@ public static class ManualArrangement
         return result;
     }
 
+    /// <summary>Slot number of a shelf in the genre's <paramref name="unitInGenre"/>-th unit.</summary>
+    public static int SlotOf(int unitInGenre, int shelf, int shelfCount) => (unitInGenre * shelfCount) + shelf;
+
+    /// <summary>
+    /// Where a book dropped at <paramref name="xMm"/> goes on a shelf: the number of other books on that shelf
+    /// whose centre lies left of the drop point (the moving book itself is skipped).
+    /// </summary>
+    public static int InsertionIndex(IEnumerable<BookPlacement> shelfBooks, double xMm, long movingBookId)
+    {
+        ArgumentNullException.ThrowIfNull(shelfBooks);
+        return shelfBooks.Count(p => p.BookId != movingBookId && p.XMm + (p.ShelfThicknessMm / 2) < xMm);
+    }
+
+    /// <summary>True when two arrangements put every book in the same place.</summary>
+    public static bool SameAs(IReadOnlyDictionary<long, ShelfSlot> a, IReadOnlyDictionary<long, ShelfSlot> b)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+        return a.Count == b.Count && a.All(kv => b.TryGetValue(kv.Key, out var other) && other == kv.Value);
+    }
+
     private static List<long> ShelfOrder(Dictionary<long, ShelfSlot> slots, int slot) =>
         slots.Where(kv => kv.Value.Slot == slot).OrderBy(kv => kv.Value.Position).ThenBy(kv => kv.Key).Select(kv => kv.Key).ToList();
 

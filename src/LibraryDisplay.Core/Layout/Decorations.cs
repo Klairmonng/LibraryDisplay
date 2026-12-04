@@ -35,10 +35,10 @@ public static class DecorationCatalog
         DecorationKind.Hourglass => 60,
         DecorationKind.Frame => 130,
         DecorationKind.BookStack => 200,
-        DecorationKind.BrickSnowman => 55,
-        DecorationKind.BrickTree => 60,
-        DecorationKind.BrickRobot => 55,
-        DecorationKind.BrickDuck => 72,
+        DecorationKind.BrickSnowman => 80,
+        DecorationKind.BrickTree => 80,
+        DecorationKind.BrickRobot => 80,
+        DecorationKind.BrickDuck => 105,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
     };
 
