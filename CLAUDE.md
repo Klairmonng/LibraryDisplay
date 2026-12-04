@@ -10,6 +10,7 @@ Windows desktop app showing the user's owned books as a cozy 3D library (genre b
 
 ## Commands
 - Build/test Core: `dotnet build`, `dotnet test` (SDK 10.0.404 via global.json; MTP runner).
+- Live API smoke tests (explicit only): `dotnet test --project src/LibraryDisplay.Core.Tests -- --explicit only`.
 - Godot C# build: `<godot console exe> --headless --path game --build-solutions --quit`. Exe: `$LOCALAPPDATA/Microsoft/WinGet/Packages/GodotEngine.GodotEngine.Mono_Microsoft.Winget.Source_8wekyb3d8bbwe/Godot_v4.7.2-stable_mono_win64/Godot_v4.7.2-stable_mono_win64_console.exe`.
 - Commits: `git -c user.name=klairmonng -c user.email=<user email> commit ...` (no global git identity). Conventional Commits.
 - GitHub: private repo `Klairmonng/libraryDisplay`; gh CLI at `C:\Program Files\GitHub CLI\gh.exe` (may not be on PATH in Bash).
@@ -18,7 +19,7 @@ Windows desktop app showing the user's owned books as a cozy 3D library (genre b
 ## Conventions
 - Core: TreatWarningsAsErrors, nullable, file-scoped namespaces; pure functions for rules; Core in mm, Godot in metres.
 - Text folding via CompareInfo/TextFolding, never ToLower; every text feature gets a Cyrillic test.
-- Tests `Method_Scenario_Expected`; provider tests use recorded fixtures; live tests `[Trait("Category","Live")]`.
+- Tests `Method_Scenario_Expected`; provider tests use fixtures in `src/LibraryDisplay.Core.Tests/Fixtures/`; live tests `[Fact(Explicit = true)]` + `[Trait("Category","Live")]`.
 - Use `System.Environment` explicitly in Godot code (ambiguous with Godot.Environment).
 - Python console is cp1252: set PYTHONIOENCODING=utf-8 when printing Cyrillic.
 

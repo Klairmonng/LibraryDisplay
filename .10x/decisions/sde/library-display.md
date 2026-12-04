@@ -1,5 +1,55 @@
 # SDE — library-display: build log
 
+## M1 — Core library (done 2026-12-04)
+
+Branch `feature/m1-core` (off `dev`). `dotnet test --solution LibraryDisplay.sln` → **390 passed**, 1 explicit live test
+(passes against the real Open Library). Godot project still builds against Core.
+
+### Built
+| Task | What | Where (`src/LibraryDisplay.Core/…`) |
+|------|------|-------|
+| T1.1 | Domain (`Book`, `BookFormat`, `BookSource`, `Genre`, `Rgb`, `Dimensions`, `Mood`/`Moods`), `ColorSpaces` (OKLab/OKLCH, gamut mapping), `AppSettings` + atomic `SettingsStore` (damaged file → `.bad`, clamping), `DpapiSecretProtector` | `Domain/`, `Colors/ColorSpaces.cs`, `Settings/` |
+| T1.2 | `LibraryDatabase` (WAL, FK, busy 3 s, `quick_check`, `user_version` migrations), migration v1 + EN/BG default genres, `BookRepository`, `GenreRepository` (delete → Other), `BackupService` (change-aware, keep 5, restore newest) | `Storage/` |
+| T1.3 | `IsbnParser`, `DimensionParser` (+ page count), `FormatNormalizer` (+ `ForFormat` edition filter) | `Metadata/` |
+| T1.4 | `HtmlText`, `SummaryShortener`, `GenreSuggester`, `TextFolding` | `Metadata/`, `Search/TextFolding.cs` |
+| T1.5 | `SpineColorExtractor` (weighted OKLab k-means), `RainbowOrder` | `Colors/` |
+| T1.6 | `BookGeometry`, `ShelfLayout` (+ `ComputeLibrary`), `BookcaseUnitSpec`, `CarouselModel` | `Layout/` |
+| T1.7 | `Transliterator` (BG Streamlined), `LibrarySearch`, `TravelPlanner` + `TravelPlan.Sample`, `Easing` | `Search/` |
+| T1.8 | Metadata contracts (`IMetadataProvider`, `LookupResult`, `WorkSummary`, `EditionInfo`), `ProviderHttp` (HTTPS only, UA, 10 s, retry, 1 req/s `RateGate`, session cache, status mapping), `OpenLibraryProvider`; recorded fixtures | `Metadata/`, tests `Fixtures/OpenLibrary/` |
+| T1.9 | `GoogleBooksProvider` (key kept out of logs), `MetadataAggregator` (parallel, ISBN exact lookup, merge, hints) | `Metadata/`, tests `Fixtures/GoogleBooks/` (hand-built) |
+| T1.10 | `PipeNames` (SID hash suffix, mutex names), `IpcMessage`/`IpcCodec` (strict schema, 4 KB), `IpcFraming` (bounded line reader) | `Ipc/` |
+
+### Deviations from plan / spec additions
+- **Schema addition:** `meta(change_count)` + triggers on books/genres so backups run only when data changed; trigger
+  blocks deleting the Other genre even via raw SQL.
+- `DimensionParser` sorts the numbers (largest = height, smallest = thickness): Open Library lists sizes in any order
+  (e.g. `22.86 x 1.83 x 15.24 centimeters`).
+- Format stems widened: `gebunden` (covers "gebundene"), `твърд`, `мека`/`меки` (plural forms seen in BG data).
+- `TextFolding` built in T1.4 (GenreSuggester needs it) and `ColorSpaces` in T1.1 (custom mood accent needs OKLCH).
+- Google Books has no "work": a volume id is both work and edition ref; Google never reports the binding, so its
+  editions are "unknown format" (listed under every format, spec §4.3).
+- Aggregator lists Google results first for Cyrillic queries (better Bulgarian coverage).
+- Added `Microsoft.Extensions.Logging.Abstractions` 11.0.0 (on the allow-list); Core exposes internals to tests.
+- Live tests use `[Fact(Explicit = true)]` + `[Trait("Category","Live")]`.
+
+### Findings
+1. Open Library `/isbn/{isbn}.json` can redirect to an unrelated freshly imported record for an unknown ISBN →
+   provider accepts the edition only if its ISBN matches.
+2. Open Library editions carry author keys, not names → aggregator fills authors from Google or the work summary.
+3. Settings JSON: camelCase keys, enums as camelCase strings, colours `#RRGGBB`; unknown enum value → file treated as damaged.
+
+### Tech debt
+- Google Books fixtures are hand-built → re-record once the user has a key (T4.2).
+- `GenreRepository`: SQL `UNIQUE` on name is case-sensitive → Manager must check duplicates with `TextFolding` (T4.7).
+- Search: `ъ` transliterates to `a` only, so "bulgarski" does not find "български" (could add `u` as an alternative).
+- `ProviderHttp` session cache is unbounded (fine for a Manager session; revisit if reused in the Display).
+
+### How to run
+```
+dotnet test --solution LibraryDisplay.sln
+dotnet test --project src/LibraryDisplay.Core.Tests -- --explicit only     # live API smoke tests
+```
+
 ## M0 — Toolchain + spikes (done 2026-12-04)
 
 ### Built

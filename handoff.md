@@ -1,8 +1,8 @@
 # Handoff: 2026-12-04
-**Goal of current thread:** M1 — engine-free Core library with green tests (tasks T1.1–T1.10).
-**State:** M0 complete and committed. Domain types written but not built/tested/committed; Core csproj has uncommitted ProtectedData package. Settings not started. User paused; resume on "continue M1".
-**Next step:** Run `dotnet build` + `dotnet test` from repo root to check Domain types compile; then write `src/LibraryDisplay.Core/Settings/AppSettings.cs` (fields per spec §5 settings.json + moods §3.9), `SettingsStore.cs` (temp file + replace), `DpapiSecretProtector.cs`, tests in `src/LibraryDisplay.Core.Tests/Settings/`; commit `feat(core): domain model and settings store (T1.1)`.
-**Open questions:** Google Books key from user (later, T1.9).
-**Watch out for:** TreatWarningsAsErrors + latest-recommended analyzers in Core; Genre is a positional record, Book uses `required` init members; `.10x/handoff.md` is the team-workflow handoff (separate, also needs updating at milestone end).
-**Open first:** `.10x/specs/2026-12-04-library-display-design.md` (§3.9, §5), `.10x/decisions/engineering-manager/library-display.md`, `.10x/decisions/staff-engineer/library-display.md`, `src/LibraryDisplay.Core/Domain/`, `src/LibraryDisplay.Core/Infrastructure/AppPaths.cs`.
-**Commands:** `dotnet build`; `dotnet test`; commit with `git -c user.name=klairmonng -c user.email=<user email> commit`.
+**Goal of current thread:** M1 Core finished; next is M2 (static 3D scene in Godot).
+**State:** M1 done on `feature/m1-core` (pushed): 390 Core tests green, 1 explicit live test passes, Godot project builds. Not yet merged into `dev`. Team state updated (`.10x/status.md`, `.10x/handoff.md`, `.10x/decisions/sde/library-display.md` M1 section).
+**Next step:** Merge `feature/m1-core` into `dev` (PR), then `git switch dev && git pull && git switch -c feature/m2-scene` and start T2.1: create `game/scripts/App/Bootstrap.cs` (autoload) + `AppServices`, arg routing (`display`/`--manager`/`--search`/`--screenshot`), file log sink, and a demo library seeder writing ~60 EN+BG books of every format into a temp `AppPaths` DB via `BookRepository`.
+**Open questions:** Google Books API key from the user (later, T4.2).
+**Watch out for:** Branch rule: feature branches off `dev`, never commit to `main`. Core is mm, Godot is metres. 2D CanvasLayer UI disappears in see-through mode → in-scene UI as 3D. Core analyzers are errors (TreatWarningsAsErrors). `gh` is at `C:\Program Files\GitHub CLI\gh.exe` (not on Bash PATH).
+**Open first:** `.10x/handoff.md`, `.10x/decisions/engineering-manager/library-display.md` (M2 tasks), `.10x/decisions/senior-engineer/library-display.md` (T2.x notes), `src/LibraryDisplay.Core/Layout/ShelfLayout.cs`, `src/LibraryDisplay.Core/Storage/LibraryDatabase.cs`, `game/scripts/Spikes/SpikeRunner.cs`.
+**Commands:** `dotnet test --solution LibraryDisplay.sln`; `dotnet build game/LibraryDisplay.csproj`; Godot: `<console exe> --headless --path game --build-solutions --quit`.
