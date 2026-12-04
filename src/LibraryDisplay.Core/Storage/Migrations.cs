@@ -11,6 +11,7 @@ public static class Migrations
     public static IReadOnlyList<Migration> All { get; } =
     [
         new(1, "initial schema + default genres", ApplyV1),
+        new(2, "manual shelf order", ApplyV2),
     ];
 
     public static int LatestVersion => All[^1].Version;
@@ -79,6 +80,23 @@ public static class Migrations
             insert.Parameters.AddWithValue("$other", name == DefaultGenres.OtherName ? 1 : 0);
             insert.ExecuteNonQuery();
         }
+    }
+
+    /// <summary>Spec §12.3: per-genre order mode and the owner's shelf positions (rows vanish with their book).</summary>
+    private static void ApplyV2(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        Execute(connection, transaction, """
+            ALTER TABLE genres ADD COLUMN order_mode TEXT NOT NULL DEFAULT 'rainbow' CHECK (order_mode IN ('rainbow','manual'));
+
+            CREATE TABLE shelf_positions (
+              book_id  INTEGER PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE,
+              slot     INTEGER NOT NULL CHECK (slot >= 0),
+              position INTEGER NOT NULL CHECK (position >= 0)
+            );
+            CREATE TRIGGER tr_shelf_ins AFTER INSERT ON shelf_positions BEGIN UPDATE meta SET value = value + 1 WHERE key = 'change_count'; END;
+            CREATE TRIGGER tr_shelf_upd AFTER UPDATE ON shelf_positions BEGIN UPDATE meta SET value = value + 1 WHERE key = 'change_count'; END;
+            CREATE TRIGGER tr_shelf_del AFTER DELETE ON shelf_positions BEGIN UPDATE meta SET value = value + 1 WHERE key = 'change_count'; END;
+            """);
     }
 
     private static void Execute(SqliteConnection connection, SqliteTransaction transaction, string sql)

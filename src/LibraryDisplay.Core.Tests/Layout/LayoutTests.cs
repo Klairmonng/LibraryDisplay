@@ -165,6 +165,29 @@ public sealed class ShelfLayoutTests
     };
 }
 
+public sealed class ShelfAtTests
+{
+    [Fact]
+    public void ShelfAt_HeightsInsideEachShelf_ReturnShelfTopFirst()
+    {
+        var spec = BookcaseUnitSpec.Default;
+        for (var shelf = 0; shelf < spec.ShelfCount; shelf++)
+        {
+            Assert.Equal(shelf, spec.ShelfAt(spec.ShelfFloorMm(shelf) + 100));
+        }
+    }
+
+    [Fact]
+    public void ShelfAt_BoardPlinthOrCrown_ReturnsNull()
+    {
+        var spec = BookcaseUnitSpec.Default;
+
+        Assert.Null(spec.ShelfAt(10));
+        Assert.Null(spec.ShelfAt(spec.ShelfFloorMm(4) - 5));
+        Assert.Null(spec.ShelfAt(spec.TotalHeightMm - 5));
+    }
+}
+
 public sealed class CarouselModelTests
 {
     private static CarouselModel Model()
@@ -187,6 +210,25 @@ public sealed class CarouselModelTests
         Assert.Equal(4, model.Count);
         Assert.Equal([0.0, 1050, 2000, 3050], model.Units.Select(u => u.CenterXMm));
         Assert.Equal([0, 0, 1, 0], model.Units.Select(u => u.UnitInGenre));
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(-470, 0)]
+    [InlineData(1500, 1)]
+    [InlineData(2470, 2)]
+    public void UnitAt_InsideAUnit_ReturnsIt(double xMm, int expected)
+    {
+        Assert.Equal(expected, Model().UnitAt(xMm));
+    }
+
+    [Theory]
+    [InlineData(-500)]
+    [InlineData(500)]   // genre gap between A and B
+    [InlineData(3600)]
+    public void UnitAt_GapOrBeyondTheEnds_ReturnsNull(double xMm)
+    {
+        Assert.Null(Model().UnitAt(xMm));
     }
 
     [Fact]

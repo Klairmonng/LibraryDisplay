@@ -1,6 +1,30 @@
 # History
 (newest first)
 
+## 2026-12-04: M2 checkpoint feedback implemented (T2.9–T2.12)
+- Did: Core `ShelfLayout.Spread/Arrange`, `ManualArrangement`, `DecorationPlanner` (`Layout/Decorations.cs`), migration v2 + `Storage/ShelfOrderRepository.cs`, `ShelfAt`/`UnitAt`/`InsertionIndex`; 456 tests. Commits `feac9fa`, `4a359a0`, `50d2fbe`.
+- Did: scene `DecorationModels.cs`, `HudButton.cs`, focus view in `CarouselRig.cs`, picking/drag/relayout in `LibraryScene.cs`, bigger spine text in `SpineCanvas.cs` (cache v2); scenarios focus, focus-low, click-focus, drag-hold, drag. Commits `4387b87`, `1bce6a7`.
+- Decided: pick books by ray ∩ spine plane + Core rules, not a collider per book, because it is cheaper and keeps rules in Core.
+- Decided: drop = freeze on-screen arrangement (`FromPlacements`) → `Move` → `SaveGenre`, so rainbow and manual genres use one path.
+- Decided: brick figures built on the real 8 mm grid, shown 1.5× (Core footprints 80/80/80/105 mm), because real scale read as specks.
+- Tried, didn't work: lamp OmniLight lit shelves above/below through boards → short SpotLight3D pointing down. Lit shade material washed to white → unshaded warm shade.
+- Learned: `screenshots.ps1` with `[string[]]` bound only the first name → `ValueFromRemainingArguments`.
+- Learned: drag scenarios write a manual order → own data root `%TEMP%\LibraryDisplay-screenshots\drag`, reset at start.
+- Learned: Display writes to `shelf_positions` bump `change_count`; a future change watcher must ignore its own writes.
+
+## 2026-12-04: M2 static 3D scene built, checkpoint pending
+- Did: merged PR #1 (M1) into `dev`; branch `feature/m2-scene`. Commits `40157aa` (Core: DemoLibrary, AppArguments, TextContrast, BookcaseUnitSpec heights; 414 tests), `7a2875d` (Godot scene), `6f4a407` (.10x state).
+- Did: `game/scripts/App/*` (Bootstrap routing, AppServices, FileLogSink), `game/scripts/Scene/*` (procedural bookcase, 5 book formats with hinged covers, spine baking + PNG cache, generated covers, carousel glide + arrows/wheel/keys/sign clicks via own ray-cast, moods + vignette), `Tools/ScreenshotRunner.cs`, `tools/screenshots.ps1`.
+- Decided: frame the whole 1.7 m unit + sign (neighbours ~60 % visible, not 15 %), because 15 % would crop the bookcase at 16:9.
+- Decided: Windows fonts (Segoe UI/Georgia) until the user OKs downloading Sofia Sans/PT Serif; `FontLibrary` picks bundled files from `game/assets/fonts/` automatically.
+- Decided: covers only on shelf-end books in centred unit ±1 (released when far), to keep VRAM low.
+- Tried, didn't work: `ShadowToOpacity` shadow-catcher floor shows nothing in Compatibility → soft contact-shadow quads.
+- Tried, didn't work: `CanvasBaker` restoring low-processor mode from project settings hung screenshot mode (no frames drawn) → restore the previous value.
+- Learned: `[InlineData(new[]{...})]` is CS0182 → `params string[]` with constant args.
+- Learned: first start bakes 62 spines ≈ 4 s, warm start ≈ 0.4 s; Cyrillic spines render without tofu; dev runs report .NET 11 runtime (roll-forward).
+- Learned: Pillow not installed; contact sheets via PowerShell System.Drawing.
+- Open: genres with ~11 books leave a 5-shelf unit mostly empty (looks bare); Ember mood very orange.
+
 ## 2026-12-04: M1 Core library built and tested
 - Did: pushed repo to private GitHub `Klairmonng/libraryDisplay`; branches `main` ← `dev` ← `feature/m1-core` (user's rule: feature branches off dev).
 - Did: all of M1 (T1.1–T1.10) in `src/LibraryDisplay.Core/{Domain,Colors,Settings,Storage,Metadata,Layout,Search,Ipc}`; 390 tests green; Godot project still builds.

@@ -6,7 +6,7 @@ namespace LibraryDisplay.Core.Storage;
 /// <summary>Genres (bookcase groups). "Other" always exists and cannot be deleted.</summary>
 public sealed class GenreRepository(LibraryDatabase database)
 {
-    private const string SelectColumns = "SELECT id, name, sort_order, keywords, is_other FROM genres";
+    private const string SelectColumns = "SELECT id, name, sort_order, keywords, is_other, order_mode FROM genres";
 
     /// <summary>All genres in display order.</summary>
     public IReadOnlyList<Genre> GetAll()
@@ -158,7 +158,10 @@ public sealed class GenreRepository(LibraryDatabase database)
                 reader.GetString(1),
                 reader.GetInt32(2),
                 KeywordList.Split(reader.GetString(3)),
-                reader.GetInt64(4) == 1));
+                reader.GetInt64(4) == 1)
+            {
+                Order = GenreOrders.FromDbValue(reader.GetString(5)),
+            });
         }
 
         return result;

@@ -50,6 +50,12 @@ T0.1 scaffold ─┬─► M0 spikes (T0.2–T0.6) ─────────�
 | T2.6 | LibraryScene: layout → nodes, genre signs, hidden empty genres, multi-unit genres | 0.5 | Screenshot |
 | T2.7 | CarouselRig glide + arrows/wheel/signs; MoodController (solid moods, vignette) | 0.5 | Screenshots per mood |
 | T2.8 | ScreenshotRunner + static scenarios; visual review | 0.5 | PNG set reviewed → **user checkpoint** |
+| T2.9 | Checkpoint: Core spread-over-shelves + DecorationPlanner + manual order storage (migration v2) | 0.5 | Core tests |
+| T2.10 | Checkpoint: decoration models (bookends, plants, candles/lamp, ornaments, brick figures) | 0.5 | Screenshot |
+| T2.11 | Checkpoint: focus view (click bookcase, zoom, wheel scroll, back) + bigger spine text | 0.5 | Screenshot `focus` |
+| T2.12 | Checkpoint: drag a book to reorder (manual genre) + "Sort by colour" | 0.5 | Scenario `drag` + manual check |
+
+T2.9–T2.12 built 2026-12-04 (commits feac9fa, 50d2fbe, 4387b87); second M2 checkpoint with the user pending.
 
 ### M3 — Interaction
 | ID | Task | Est | Verify |

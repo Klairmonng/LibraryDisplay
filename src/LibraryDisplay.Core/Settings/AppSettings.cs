@@ -67,6 +67,9 @@ public sealed record AppSettings
     public bool PauseOnBattery { get; init; }
     public int MaxFpsWhileAnimating { get; init; } = DefaultMaxFps;
 
+    /// <summary>Bookends, plants, candles, ornaments and brick figures in free shelf space (spec §12.2).</summary>
+    public bool ShowDecorations { get; init; } = true;
+
     /// <summary>Google Books API key encrypted with <see cref="ISecretProtector"/> (base64), or null.</summary>
     public string? GoogleApiKeyProtected { get; init; }
 

@@ -1,22 +1,24 @@
 # Handoff
 
-**From:** SDE (Phase 4, M1 Core) — 2026-12-04
-**To:** SDE (Phase 4, M2 Static scene)
+**From:** SDE (Phase 4, M2 Static scene) — 2026-12-04
+**To:** SDE (M2 checkpoint follow-ups, then M3 Interaction)
 **Feature slug:** `library-display`
 
 ## State
-- M0 + M1 done. Core is engine-free and covered by 390 tests (`dotnet test --solution LibraryDisplay.sln`).
-- M1 work is on `feature/m1-core` (pushed); merge into `dev` via PR before starting M2 on a new `feature/m2-scene`.
-- Build log, deviations, findings and tech debt: `decisions/sde/library-display.md` (M1 section).
+- M2 built on `feature/m2-scene` (commits `40157aa`, `7a2875d`); not pushed / no PR yet.
+- 414 Core tests green; Godot project builds clean; 12 screenshot scenarios render (`.\tools\screenshots.ps1`).
+- Build log, deviations and findings: `decisions/sde/library-display.md` (M2 section).
 
-## Next: M2 Static scene (T2.1 → T2.8)
-Start with T2.1: `Bootstrap`/`AppServices` autoload, argument routing, file log sink, demo library seeder
-(~60 books, EN + BG, every format) using `LibraryDatabase` on a temp `AppPaths` root. Replace `SpikeRunner`.
-Core entry points the scene needs: `ShelfLayout.ComputeLibrary`, `CarouselModel`, `BookGeometry`, `Moods`,
-`AppSettings`/`SettingsStore`, `TravelPlanner` (M3).
+## Waiting on the user (checkpoint)
+1. Does it look cozy? Main open question: genres with few books leave a 5-shelf unit mostly empty.
+2. OK to download Sofia Sans + PT Serif (SIL OFL) into `game/assets/fonts/` (picked up automatically by `FontLibrary`).
+
+## Next: M3 Interaction (T3.1–T3.6) after checkpoint changes
+- Book picking: add collision to `BookNode` and route clicks through `LibraryScene.Pick` (same path for forwarded input).
+- Front covers are hinge-ready (`BookNode.FrontHinge`, rotate about Y); e-reader screen surface is `BookRole.Screen`.
+- `CoverTextureCache.GetManyAsync` for the pulled-out book; `TravelPlanner` for search travel.
 
 ## Carry-forward findings
-- See-through: 2D CanvasLayer UI invisible in transparent windows → build in-scene UI as 3D (T2.6/T3.3/T3.4/T5.4).
+- Vignette is 2D (CanvasLayer) → invisible see-through; move to 3D in T5.4.
 - Pop-up appears in the taskbar → tool-window style in T5.6.
-- Cap `max_fps = 60` while animating (spec §6.2); `AppSettings.MaxFpsWhileAnimating`.
-- Core is millimetres; convert to metres only in the scene adapter.
+- `Engine.MaxFps` set from `AppSettings.MaxFpsWhileAnimating` (60) at Display start.

@@ -489,3 +489,26 @@ Logs: rolling text files in `logs\` (7 days); never contain the API key or mouse
 | Idle cost higher than budget | Low | Spike C measures early; render loop disabled when paused |
 | Native pop-up window misbehaves while the main window is embedded | Medium | Covered by spike A; fallback = Manager `--search` compact mode |
 | Search hotkey already taken by another app | Low | Configurable; failure shown in settings; magnifier sign + tray always work |
+
+---
+
+## 12. Changes from the M2 checkpoint (user, 2026-12-04)
+
+Supersede the matching parts of §3.1, §3.3 and §3.6.
+
+1. **Spread over shelves (§3.3):** a genre's full units still pack top shelf first; its last (or only) unit
+   spreads its books evenly over all five shelves (contiguous runs that minimise the fullest shelf). Book runs
+   alternate left/right alignment per shelf. Pure rule in Core (`ShelfLayout`).
+2. **Decorations:** empty shelf space gets decorations, placed automatically and deterministically by Core
+   (`DecorationPlanner`): bookends at the open end of a book run, small potted plants/succulents, candles, a warm
+   lamp (≤ 1 per unit), ornaments (books lying flat, small globe, hourglass, picture frame) and small brick-built
+   toy figures (snowman, tree, robot, duck). Setting `ShowDecorations` (default on).
+3. **Manual order by dragging:** in the focus view a book can be dragged to any shelf position of its genre. The
+   genre then keeps the user's arrangement (`genres.order_mode = manual`, `shelf_positions` table: slot = unit ×
+   shelves + shelf, position on the shelf); a full shelf pushes its last book on to the next shelf. A "Sort by
+   colour" button returns the genre to rainbow order. Books added later go to the end of the arrangement.
+4. **Focus view (§3.1/§3.6):** clicking a bookcase zooms in until the unit fills the screen width (≈ 2 shelves
+   visible, titles readable). The wheel scrolls up/down the shelves; ◄ ► move to the next unit while staying
+   focused; a 3D "All bookcases" button, right-click or Esc return to the overview. Book interaction (M3) happens
+   in the focus view.
+5. **Readability:** spine text uses more of the spine's thickness.

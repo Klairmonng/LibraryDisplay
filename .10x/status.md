@@ -1,7 +1,7 @@
 # Project Status — libraryDisplay
 
 **Feature:** `library-display` (v1)
-**Current phase:** Phase 4 — Implementation: M0 + M1 done, M2 (static scene) next
+**Current phase:** Phase 4 — Implementation: M0–M2 built; M2 checkpoint changes (T2.9–T2.12) built, second checkpoint pending
 **Last updated:** 2026-12-04
 
 ## Phase tracker
@@ -12,7 +12,7 @@
 | 1. Strategy | Done: build verdict, stack, user stories, success criteria |
 | 2. Design (ADRs) | Done: ADR-001..004, architect + staff-engineer decisions |
 | 3. Planning | Done: task list below |
-| 4. Implementation | In progress: M0 + M1 done 2026-12-04 |
+| 4. Implementation | In progress: M0 + M1 done; M2 built 2026-12-04, checkpoint feedback implemented (spread, decorations, manual order, focus view, readable spines) |
 | 5. Verification | Not started |
 | 6. Delivery | Not started |
 
@@ -32,7 +32,9 @@
 
 ## Blockers
 
-- None. Google Books key from the user still wanted before T4.2 (T1.9 used hand-built fixtures).
+- M2 second checkpoint: user to try the focus view, drag-to-reorder and decorations (screenshots + `--demo --windowed`).
+- User OK needed to download Sofia Sans + PT Serif (SIL OFL) into `game/assets/fonts/`.
+- Google Books key from the user still wanted before T4.2 (T1.9 used hand-built fixtures).
 
 ## Task list (detail: `decisions/engineering-manager/library-display.md`)
 
@@ -40,7 +42,7 @@
 |-----------|-------|-------|
 | M0 Toolchain + spikes | T0.1 scaffold · T0.2 SQLite in Godot · T0.3 embed · T0.4 forward + pop-up · T0.5 see-through · T0.6 idle cost | **Done** — all pass (see-through 2D-UI caveat); verdicts in `decisions/sde/library-display.md` |
 | M1 Core | T1.1–T1.10 | **Done** — 390 tests green; branch `feature/m1-core`; log in `decisions/sde/library-display.md` |
-| M2 Static scene | T2.1–T2.8 | Next |
+| M2 Static scene | T2.1–T2.8 | **Built** — branch `feature/m2-scene`, 12 screenshot scenarios; awaiting user checkpoint |
 | M3 Interaction | T3.1–T3.6 | Not started |
 | M4 Manager | T4.1–T4.7 | Not started |
 | M5 Desktop | T5.1–T5.6 | Not started |

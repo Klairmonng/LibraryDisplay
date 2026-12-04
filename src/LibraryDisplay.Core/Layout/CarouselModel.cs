@@ -70,6 +70,13 @@ public sealed class CarouselModel
         return best;
     }
 
+    /// <summary>The unit standing at a horizontal position (within its outer width), or null (genre gaps, ends).</summary>
+    public int? UnitAt(double xMm)
+    {
+        var nearest = NearestUnit(xMm);
+        return _units.Count > 0 && Math.Abs(_units[nearest].CenterXMm - xMm) <= UnitWidthMm / 2 ? nearest : null;
+    }
+
     /// <summary>Gap in front of each unit (0 inside a genre, the genre gap between genres) — used by travel sampling.</summary>
     public double GapBefore(int unitIndex) =>
         unitIndex <= 0 || unitIndex >= _units.Count ? 0 : (_units[unitIndex].UnitInGenre == 0 ? GenreGapMm : 0);
