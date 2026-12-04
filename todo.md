@@ -1,19 +1,17 @@
 # Todo
 ## Now
-- T1.1: build + unit-test Domain types; write `src/LibraryDisplay.Core/Settings/` (AppSettings, SettingsStore atomic write, ISecretProtector DPAPI) + tests; commit
-- T1.2: `Storage/` LibraryDatabase, migration v1 (spec §5 schema + default genres EN/BG keywords), repositories, BackupService (keep 5) + temp-DB tests
-- T1.3: `Metadata/` IsbnParser, DimensionParser, FormatNormalizer (spec §4.3 table)
-- T1.4: HtmlText, SummaryShortener, GenreSuggester (spec §4.4)
-- T1.5: `Colors/` ColorSpaces (OKLab/OKLCH), SpineColorExtractor (k-means), RainbowOrder (§3.3)
+- Merge `feature/m1-core` → `dev` (PR on GitHub `Klairmonng/libraryDisplay`)
+- T2.1: new branch `feature/m2-scene` off `dev`; `game/scripts/App/` Bootstrap autoload + AppServices, arg routing, file log sink (`logs\`, 7 days), demo library seeder (~60 books EN+BG, all formats); remove SpikeRunner
+- T2.2: BookcaseNode (procedural painted wood), environment, lights, camera
+- T2.3/T2.4: BookMeshFactory (hardcover/paperback/mass market; Kindle, audiobook)
 ## Next
-- T1.6: `Layout/` BookGeometry, ShelfLayout, CarouselModel (§3.2–3.4)
-- T1.7: `Search/` TextFolding, Transliterator (BG streamlined), LibrarySearch, TravelPlanner (§3.8)
-- T1.8: OpenLibraryProvider + recorded fixtures in `src/LibraryDisplay.Core.Tests/Fixtures/`
-- T1.9: GoogleBooksProvider, MetadataAggregator, rate gate + retry
-- T1.10: `Ipc/` contracts + PipeNames; update `.10x/status.md`, `.10x/handoff.md`, sde decision log; commit
+- T2.5 SpineBaker + covers (Sofia Sans / PT Serif fonts, SIL OFL), T2.6 LibraryScene, T2.7 CarouselRig + MoodController, T2.8 ScreenshotRunner → user checkpoint (screenshots)
+- M3 interaction (T3.1–T3.6)
 ## Later
-- M2 static scene, M3 interaction, M4 manager, M5 desktop integration, M6 verify + package (see EM task list)
+- M4 Manager, M5 Desktop integration, M6 verify + package (see `.10x/decisions/engineering-manager/library-display.md`)
+- Tech debt from M1: re-record Google fixtures with a real key; case-insensitive genre-name duplicate check in Manager; optional `ъ`→`u` search alternative
 ## Blocked / needs decision
-- User's free Google Books API key needed before T1.9 live checks / T4.2
+- User's free Google Books API key (needed by T4.2; instructions to be given then)
 ## Done (last session)
-- M0: toolchain install, scaffold, all spikes passed, ADR-005
+- Repo on GitHub (private), `dev` + `feature/m1-core` branches
+- M1 Core T1.1–T1.10: 390 tests green, team state updated

@@ -1,0 +1,43 @@
+{
+  "kind": "books#volumes",
+  "totalItems": 2,
+  "items": [
+    {
+      "kind": "books#volume",
+      "id": "bgTyutyun01",
+      "volumeInfo": {
+        "title": "Тютюн",
+        "subtitle": "Роман",
+        "authors": ["Димитър Димов"],
+        "publisher": "Захарий Стоянов",
+        "publishedDate": "2019",
+        "description": "<p>Романът проследява съдбата на <b>Борис Морев</b> и Ирина. Действието се развива в тютюневите градове. Книгата е сред най-значимите в българската литература. Последно изречение.</p>",
+        "industryIdentifiers": [
+          { "type": "ISBN_13", "identifier": "9789542819363" },
+          { "type": "ISBN_10", "identifier": "9542819366" }
+        ],
+        "pageCount": 712,
+        "printType": "BOOK",
+        "categories": ["Fiction / Literary", "Българска класика"],
+        "imageLinks": {
+          "smallThumbnail": "http://books.google.com/books/content?id=bgTyutyun01&printsec=frontcover&img=1&zoom=5&edge=curl&source=gbs_api",
+          "thumbnail": "http://books.google.com/books/content?id=bgTyutyun01&printsec=frontcover&img=1&zoom=1&edge=curl&source=gbs_api"
+        },
+        "language": "bg"
+      },
+      "saleInfo": { "country": "BG", "isEbook": false }
+    },
+    {
+      "kind": "books#volume",
+      "id": "noIsbnVol02",
+      "volumeInfo": {
+        "title": "Тютюн и спомени",
+        "authors": ["Неизвестен автор"],
+        "publishedDate": "1975-03",
+        "industryIdentifiers": [ { "type": "OTHER", "identifier": "BNB:123" } ],
+        "printType": "BOOK",
+        "language": "bg"
+      }
+    }
+  ]
+}

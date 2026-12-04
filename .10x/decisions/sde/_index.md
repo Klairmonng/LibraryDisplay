@@ -6,4 +6,4 @@
 - Every milestone ends with the build log updated (built, deviations, findings, debt, how to run).
 
 ## Active features
-- [`library-display`](library-display.md) — M0 done 2026-12-04 (all spikes pass; see-through 2D-UI caveat). Next: M1 Core.
+- [`library-display`](library-display.md) — M0 done 2026-12-04 (all spikes pass; see-through 2D-UI caveat). M1 Core done 2026-12-04 (390 tests). Next: M2 static scene.
