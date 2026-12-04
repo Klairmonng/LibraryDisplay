@@ -51,6 +51,13 @@ public partial class BookNode : Node3D
         ApplyMaterials(shared);
     }
 
+    /// <summary>A new place after a re-layout (drag-and-drop, sort by colour); the caller moves the node.</summary>
+    public void Relocate(BookPlacement placement, int unitIndex)
+    {
+        Placement = placement;
+        UnitIndex = unitIndex;
+    }
+
     public void SetSpineTexture(Texture2D texture, SceneMaterials shared)
     {
         _spine = SceneMaterials.Textured(texture, Book.Format == BookFormat.Ebook ? 0.45f : 0.8f);

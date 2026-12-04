@@ -1,13 +1,14 @@
 # Renders the review screenshots (spec §9) into .\screenshots\ and builds a contact sheet.
 # Usage:  .\tools\screenshots.ps1                 # all scenarios
 #         .\tools\screenshots.ps1 idle closeup    # just these
-param([string[]] $Scenarios)
+param([Parameter(ValueFromRemainingArguments = $true)][string[]] $Scenarios)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $godot = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages\GodotEngine.GodotEngine.Mono_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe'
 if (-not $Scenarios) {
-    $Scenarios = 'idle', 'closeup', 'multi', 'last', 'empty', 'glide', 'click-sign',
+    $Scenarios = 'idle', 'closeup', 'focus', 'focus-low', 'click-focus', 'drag-hold', 'drag',
+                 'multi', 'last', 'empty', 'glide', 'click-sign',
                  'mood-midnight', 'mood-dusk', 'mood-forest', 'mood-ember', 'mood-slate'
 }
 
@@ -19,13 +20,13 @@ $failed = @()
 foreach ($scenario in $Scenarios) {
     $png = Join-Path $out "$scenario.png"
     & $godot --path (Join-Path $root 'game') -- --screenshot $scenario --out $png 2>&1 |
-        Select-String 'SCREENSHOT|CLICK|ERR|WRN' | ForEach-Object { $_.Line }
+        Select-String 'SCREENSHOT|CLICK|DRAG|DROP|ERR|WRN|Exception' | ForEach-Object { $_.Line }
     if ($LASTEXITCODE -ne 0) { $failed += $scenario }
 }
 
 # Contact sheet: two columns of 640x360 thumbnails.
 Add-Type -AssemblyName System.Drawing
-$shots = $Scenarios | ForEach-Object { Join-Path $out "$_.png" } | Where-Object { Test-Path $_ }
+$shots = @($Scenarios | ForEach-Object { Join-Path $out "$_.png" } | Where-Object { Test-Path $_ })
 $rows = [math]::Ceiling($shots.Count / 2)
 $sheet = New-Object System.Drawing.Bitmap 1280, ([int]($rows * 360))
 $g = [System.Drawing.Graphics]::FromImage($sheet)

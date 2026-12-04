@@ -83,7 +83,8 @@ public partial class SpineCanvas : Node2D
             DrawAcrossRule(_h - (endPad * 0.7f), Math.Max(1.5f, _h * 0.0025f), rule, _w * 0.18f);
         }
 
-        var layout = LayoutText(titleFont, authorFont, language, startPad, endPad, _w * 0.62f);
+        // Spec §12.5: the title uses most of the spine's thickness (less inside a paper label).
+        var layout = LayoutText(titleFont, authorFont, language, startPad, endPad, _w * (style == 2 ? 0.66f : 0.8f));
         if (style == 2 && layout.Title is not null)
         {
             // Paper label behind the title, like a pasted spine label.
@@ -104,62 +105,70 @@ public partial class SpineCanvas : Node2D
     private sealed record TextLayout(TextLine? Title, float TitleStart, float TitleLength, int TitleFontSize, TextLine? Author, float AuthorStart);
 
     /// <summary>
-    /// Fits title (start of the spine) and first author (end of the spine) along the strip; shrinks to 70 % of the
-    /// across-fitting size before dropping the author, then ellipsises the title.
+    /// Fits title (start of the spine) and first author (end of the spine) along the strip. The title wins: it
+    /// shrinks only to 85 % to keep the author, then stands alone (centred) shrinking to 55 %, and only then is
+    /// ellipsised.
     /// </summary>
     private TextLayout LayoutText(Font titleFont, Font authorFont, string language, float startPad, float endPad, float acrossMax)
     {
         var available = _h - startPad - endPad;
-        var maxSize = (int)Math.Min(72, _h * 0.055f);
+        var maxSize = (int)Math.Min(110, _h * 0.08f);
         var baseSize = FitAcross(titleFont, acrossMax, maxSize);
         var author = FirstAuthor(_book.Authors);
 
-        for (var size = baseSize; size >= Math.Max(7, (int)(baseSize * 0.7f)); size = Math.Min(size - 1, (int)(size * 0.92f)))
+        if (!string.IsNullOrEmpty(author))
+        {
+            for (var size = baseSize; size >= Math.Max(7, (int)(baseSize * 0.85f)); size = Smaller(size))
+            {
+                var title = Line(_book.Title, titleFont, size, language);
+                var titleLength = title.GetSize().X;
+                var authorSize = Math.Max(7, (int)Math.Round(size * 0.72f));
+                var authorLine = Line(author, authorFont, authorSize, language);
+                var authorLength = authorLine.GetSize().X;
+                if (titleLength + (size * 1.2f) + authorLength <= available)
+                {
+                    return new TextLayout(title, startPad, titleLength, size, authorLine, _h - endPad - authorLength);
+                }
+            }
+        }
+
+        var minAlone = Math.Max(7, (int)(baseSize * 0.55f));
+        for (var size = baseSize; size >= minAlone; size = Smaller(size))
         {
             var title = Line(_book.Title, titleFont, size, language);
             var titleLength = title.GetSize().X;
-            if (string.IsNullOrEmpty(author))
+            if (titleLength <= available)
             {
-                if (titleLength <= available)
-                {
-                    return new TextLayout(title, startPad + ((available - titleLength) / 2), titleLength, size, null, 0);
-                }
-
-                continue;
-            }
-
-            var authorSize = Math.Max(7, (int)Math.Round(size * 0.72f));
-            var authorLine = Line(author, authorFont, authorSize, language);
-            var authorLength = authorLine.GetSize().X;
-            if (titleLength + (size * 1.2f) + authorLength <= available)
-            {
-                return new TextLayout(title, startPad, titleLength, size, authorLine, _h - endPad - authorLength);
+                return new TextLayout(title, startPad + ((available - titleLength) / 2), titleLength, size, null, 0);
             }
         }
 
-        // Title alone, ellipsised if it still does not fit.
-        var fallback = Line(_book.Title, titleFont, baseSize, language);
-        if (fallback.GetSize().X > available)
-        {
-            fallback.Width = available;
-            fallback.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
-        }
-
+        var fallback = Line(_book.Title, titleFont, minAlone, language);
+        fallback.Width = available;
+        fallback.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         var length = Math.Min(fallback.GetSize().X, available);
-        return new TextLayout(fallback, startPad + ((available - length) / 2), length, baseSize, null, 0);
+        return new TextLayout(fallback, startPad + ((available - length) / 2), length, minAlone, null, 0);
     }
+
+    private static int Smaller(int size) => Math.Min(size - 1, (int)(size * 0.94f));
 
     private void DrawLayout(TextLayout layout, Color ink)
     {
+        // A soft halo in the opposite tone keeps letters crisp over the weave and the edge shading.
+        var halo = ink.Luminance > 0.5f ? new Color(0, 0, 0, 0.35f) : new Color(1, 1, 1, 0.22f);
         BeginStrip();
         if (layout.Title is { } title)
         {
-            title.Draw(GetCanvasItem(), new Vector2(layout.TitleStart, -title.GetSize().Y / 2), ink);
+            var at = new Vector2(layout.TitleStart, -title.GetSize().Y / 2);
+            title.DrawOutline(GetCanvasItem(), at, Math.Max(2, layout.TitleFontSize / 9), halo);
+            title.Draw(GetCanvasItem(), at, ink);
         }
 
         if (layout.Author is { } author)
         {
-            author.Draw(GetCanvasItem(), new Vector2(layout.AuthorStart, -author.GetSize().Y / 2), new Color(ink, 0.88f));
+            var at = new Vector2(layout.AuthorStart, -author.GetSize().Y / 2);
+            author.DrawOutline(GetCanvasItem(), at, Math.Max(2, layout.TitleFontSize / 12), halo);
+            author.Draw(GetCanvasItem(), at, new Color(ink, 0.9f));
         }
 
         EndStrip();
@@ -185,9 +194,9 @@ public partial class SpineCanvas : Node2D
         var end = _h * 0.8f;
         var a = AlongToY(start);
         var b = AlongToY(end);
-        DrawRect(new Rect2(_w * 0.16f, Math.Min(a, b), _w * 0.68f, Math.Abs(b - a)), labelColor);
+        DrawRect(new Rect2(_w * 0.12f, Math.Min(a, b), _w * 0.76f, Math.Abs(b - a)), labelColor);
 
-        var size = FitAcross(_fonts.SansBold, _w * 0.68f * 0.66f, (int)(_h * 0.05f));
+        var size = FitAcross(_fonts.SansBold, _w * 0.76f * 0.8f, (int)(_h * 0.06f));
         var title = Line(_book.Title, _fonts.SansBold, size, language);
         var available = (end - start) * 0.9f;
         if (title.GetSize().X > available)

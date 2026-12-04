@@ -1,6 +1,7 @@
 using System.Globalization;
 using Godot;
 using LibraryDisplay.Core.Domain;
+using LibraryDisplay.Core.Storage;
 using LibraryDisplay.Game.App;
 using LibraryDisplay.Game.Scene;
 using Microsoft.Extensions.Logging;
@@ -9,7 +10,8 @@ namespace LibraryDisplay.Game.Tools;
 
 /// <summary>
 /// A screenshot scenario (spec §9): which seeded library, mood and camera position to show.
-/// Names: idle, mood-&lt;midnight|dusk|forest|ember|slate&gt;, last, multi, empty, closeup, unit-&lt;n&gt;, genre-&lt;name&gt;.
+/// Names: idle, mood-&lt;midnight|dusk|forest|ember|slate&gt;, last, multi, empty, closeup, unit-&lt;n&gt;, genre-&lt;name&gt;,
+/// focus, focus-low, click-focus, drag-hold, drag.
 /// </summary>
 public sealed record ScreenshotScenario(string Name, LibraryOptions Options)
 {
@@ -37,6 +39,10 @@ public sealed record ScreenshotScenario(string Name, LibraryOptions Options)
                 "last" => options with { StartUnit = -1 },
                 "multi" => options with { StartGenre = "Fantasy", StartUnitInGenre = 1 },
                 "closeup" => options with { StartGenre = "Classics", Closeup = true },
+                "focus" => options with { StartGenre = "Classics", Focus = true },
+                "focus-low" => options with { StartGenre = "Classics", Focus = true, FocusScroll = 3 },
+                "click-focus" => options with { StartGenre = "Fantasy" },
+                "drag" or "drag-hold" => options with { StartGenre = "Fantasy", Focus = true, FocusScroll = 1 },
                 _ => options,
             };
         }
@@ -58,6 +64,11 @@ public partial class ScreenshotRunner : Node
         OS.LowProcessorUsageMode = false;
         try
         {
+            if (scenario.Name.StartsWith("drag", StringComparison.Ordinal))
+            {
+                ResetShelfOrder(log); // every run starts from colour order
+            }
+
             await scene.BuildAsync(scenario.Options);
             await PlayInteractionAsync(scene, scenario.Name, log);
 
@@ -78,8 +89,8 @@ public partial class ScreenshotRunner : Node
             }
 
             log.LogInformation(
-                "SCREENSHOT {Scenario} -> {Path} ({Width}x{Height}); books={Books} units={Units} spines baked={Baked} cached={Cached}",
-                scenario.Name, path, image.GetWidth(), image.GetHeight(), scene.BookCount, scene.UnitCount, scene.SpinesBaked, scene.SpinesFromCache);
+                "SCREENSHOT {Scenario} -> {Path} ({Width}x{Height}); books={Books} units={Units} decorations={Decorations} spines baked={Baked} cached={Cached}",
+                scenario.Name, path, image.GetWidth(), image.GetHeight(), scene.BookCount, scene.UnitCount, scene.DecorationCount, scene.SpinesBaked, scene.SpinesFromCache);
             return 0;
         }
         catch (Exception ex)
@@ -117,6 +128,70 @@ public partial class ScreenshotRunner : Node
         {
             scene.Rig.Step(1);
             await ToSignal(GetTree().CreateTimer(0.12), SceneTreeTimer.SignalName.Timeout);
+        }
+        else if (name == "click-focus")
+        {
+            // A click on a book in the overview zooms into that bookcase.
+            await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+            var book = scene.Books.First(b => b.UnitIndex == scene.Rig.CurrentUnit && b.Placement.Shelf == 2);
+            scene.PointerDown(scene.ScreenPointOf(book));
+            scene.PointerUp(scene.ScreenPointOf(book));
+            await ToSignal(GetTree().CreateTimer(Timings.FocusSeconds + 0.2), SceneTreeTimer.SignalName.Timeout);
+            log.LogInformation("CLICK book {Id}: focused={Focused} on unit {Unit}", book.Book.Id, scene.Rig.Focused, scene.Rig.CurrentUnit);
+        }
+        else if (name.StartsWith("drag", StringComparison.Ordinal))
+        {
+            await DragAsync(scene, hold: name == "drag-hold", log);
+        }
+    }
+
+    /// <summary>
+    /// Drags the first book of the top shelf to just after the first book of the second shelf through the real pointer path
+    /// (press, moves, release); "drag-hold" captures while the book is held over its new place.
+    /// </summary>
+    private async Task DragAsync(LibraryScene scene, bool hold, ILogger log)
+    {
+        await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+        var unit = scene.Rig.CurrentUnit;
+        var book = scene.Books.Where(b => b.UnitIndex == unit && b.Placement.Shelf == 0).MinBy(b => b.Placement.XMm);
+        var targets = scene.Books.Where(b => b.UnitIndex == unit && b.Placement.Shelf == 1).OrderBy(b => b.Placement.XMm).ToList();
+        if (book is null || targets.Count == 0)
+        {
+            log.LogWarning("DRAG skipped: unit {Unit} lacks books on shelves 0 and 1", unit);
+            return;
+        }
+
+        var between = targets[0].Placement.XMm + targets[0].Placement.ShelfThicknessMm + 1;
+        var from = scene.ScreenPointOf(book, heightShare: 0.25f); // the lower part is on screen one shelf down
+        var to = scene.ScreenPointOf(unit, shelf: 1, between, heightMm: 110);
+        scene.PointerDown(from);
+        const int steps = 8;
+        for (var i = 1; i <= steps; i++)
+        {
+            scene.PointerMove(from.Lerp(to, (float)i / steps));
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+
+        log.LogInformation("DRAG book {Id} '{Title}' from {From} to {To}: dragging={Dragging}", book.Book.Id, book.Book.Title, from, to, scene.Dragging);
+        if (hold)
+        {
+            return;
+        }
+
+        scene.PointerUp(to);
+        await ToSignal(GetTree().CreateTimer(Timings.ShuffleSeconds + 0.25), SceneTreeTimer.SignalName.Timeout);
+        log.LogInformation(
+            "DROP book {Id}: now unit {Unit} shelf {Shelf} x={X:F0} mm; sort button shown={Shown}",
+            book.Book.Id, book.UnitIndex, book.Placement.Shelf, book.Placement.XMm, scene.SortButton.Shown);
+    }
+
+    private static void ResetShelfOrder(ILogger log)
+    {
+        var repository = new ShelfOrderRepository(AppServices.Database);
+        foreach (var genre in new GenreRepository(AppServices.Database).GetAll().Where(g => g.Order == GenreOrder.Manual))
+        {
+            repository.ResetGenre(genre.Id);
+            log.LogInformation("Reset {Genre} to colour order", genre.Name);
         }
     }
 }

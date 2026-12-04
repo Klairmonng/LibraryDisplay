@@ -101,6 +101,7 @@ public static class AppServices
     {
         "multi" => "multi",
         "empty" => "empty",
+        "drag" or "drag-hold" => "drag", // writes a manual order: kept apart from the other scenarios' library
         _ => "demo",
     };
 

@@ -3,26 +3,52 @@ using LibraryDisplay.Core.Domain;
 using LibraryDisplay.Core.Layout;
 using LibraryDisplay.Core.Storage;
 using LibraryDisplay.Game.App;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 
 namespace LibraryDisplay.Game.Scene;
 
 /// <summary>
-/// The 3D library (architect data flow 1): loads books and genres, asks Core for the layout and carousel, builds
-/// bookcases, signs and books, then bakes spines. Godot code here renders Core's answers; it sets no rules.
+/// The 3D library (architect data flow 1): loads books, genres and the owner's shelf order, asks Core for the
+/// layout, decorations and carousel, builds bookcases, signs, books and decorations, then bakes spines. Handles the
+/// overview ↔ focus view (spec §12.4) and dragging a book to a new place (spec §12.3). Godot code here renders
+/// Core's answers; the rules (layout, insertion, arrangement) live in Core.
 /// </summary>
 public partial class LibraryScene : Node3D
 {
+    /// <summary>Pointer travel before a press on a book becomes a drag.</summary>
+    private const float DragThresholdPixels = 6f;
+
+    /// <summary>How far a dragged book comes out towards the viewer (metres).</summary>
+    private const float DragLift = 0.07f;
+
+    /// <summary>Share of the screen height at the top/bottom edge where a held book scrolls the shelves.</summary>
+    private const float DragEdgeShare = 0.08f;
+
     private readonly List<BookNode> _books = [];
+    private readonly Dictionary<long, BookNode> _nodesById = [];
+    private List<Book> _bookData = [];
+    private List<Genre> _genres = [];
+    private IReadOnlyDictionary<long, ShelfSlot> _slots = new Dictionary<long, ShelfSlot>();
+    private IReadOnlyList<GenreSection> _sections = [];
+    private BookcaseUnitSpec _spec = null!;
     private ILogger _log = null!;
     private SceneMaterials _materials = null!;
     private FontLibrary _fonts = null!;
     private BookMeshFactory _meshes = null!;
+    private DecorationModels _decorations = null!;
     private CanvasBaker _baker = null!;
     private SpineBaker _spines = null!;
     private CoverTextureCache _covers = null!;
     private CarouselModel _carousel = null!;
+    private Node3D _bookcaseRoot = null!;
+    private Node3D _signRoot = null!;
     private Node3D _bookRoot = null!;
+    private Node3D _decorationRoot = null!;
+    private HudButton _sortButton = null!;
+    private MeshInstance3D _dropMarker = null!;
+    private DragState? _drag;
+    private ulong _lastAutoScrollMs;
     private bool _built;
     private int _coverRequest;
 
@@ -31,8 +57,17 @@ public partial class LibraryScene : Node3D
     public int BookCount => _books.Count;
     public int UnitCount => _carousel?.Count ?? 0;
     public IReadOnlyList<BookNode> Books => _books;
+    public CarouselModel Carousel => _carousel;
+    public BookcaseUnitSpec Spec => _spec;
     public int SpinesBaked => _spines?.Baked ?? 0;
     public int SpinesFromCache => _spines?.CacheHits ?? 0;
+    public int DecorationCount => _decorationRoot?.GetChildCount() ?? 0;
+
+    /// <summary>True while a book is being dragged.</summary>
+    public bool Dragging => _drag?.Active == true;
+
+    /// <summary>The "Sort by colour" button (shown in the focus view of a manually ordered genre).</summary>
+    public HudButton SortButton => _sortButton;
 
     /// <summary>Builds the whole scene; completes when spines and nearby covers are on the books.</summary>
     public async Task BuildAsync(LibraryOptions options)
@@ -40,13 +75,19 @@ public partial class LibraryScene : Node3D
         ArgumentNullException.ThrowIfNull(options);
         _log = AppServices.Logger<LibraryScene>();
         var started = System.Diagnostics.Stopwatch.StartNew();
-        var spec = AppServices.UnitSpec;
+        _spec = AppServices.UnitSpec;
         var database = AppServices.Database;
 
-        var (books, genres) = await Task.Run(() => (new BookRepository(database).GetAll(), new GenreRepository(database).GetAll()));
-        var sections = ShelfLayout.ComputeLibrary(books, genres, spec);
-        _carousel = new CarouselModel(sections, spec);
-        foreach (var section in sections.Where(s => s.Placements.Any(p => p.Scale < 1)))
+        var (books, genres, slots) = await Task.Run(() => (
+            new BookRepository(database).GetAll(),
+            new GenreRepository(database).GetAll(),
+            new ShelfOrderRepository(database).GetAll()));
+        _bookData = [.. books];
+        _genres = [.. genres];
+        _slots = slots;
+        _sections = ComputeSections();
+        _carousel = new CarouselModel(_sections, _spec);
+        foreach (var section in _sections.Where(s => s.Placements.Any(p => p.Scale < 1)))
         {
             _log.LogInformation("{Count} tall book(s) in {Genre} scaled down to fit the shelf", section.Placements.Count(p => p.Scale < 1), section.Genre.Name);
         }
@@ -59,26 +100,35 @@ public partial class LibraryScene : Node3D
         }
 
         _meshes = new BookMeshFactory();
+        _decorations = new DecorationModels(_materials);
         _baker = new CanvasBaker { Name = "CanvasBaker" };
         AddChild(_baker);
         _spines = new SpineBaker(_baker, _fonts, _materials.ClothNoise, AppServices.Paths.Spines, _log);
         _covers = new CoverTextureCache(_baker, _fonts, _materials.ClothNoise, AppServices.Paths, _log);
 
         var (environment, key, fill) = BuildLights();
-        BuildBookcases(spec);
-        BuildSigns(sections, spec);
-        _bookRoot = new Node3D { Name = "Books" };
-        AddChild(_bookRoot);
-        BuildBooks(sections, books, spec);
+        _bookcaseRoot = AddRoot("Bookcases");
+        _signRoot = AddRoot("Signs");
+        _bookRoot = AddRoot("Books");
+        _decorationRoot = AddRoot("Decorations");
 
         Rig = new CarouselRig();
         AddChild(Rig);
-        var top = SceneUnits.M(spec.TotalHeightMm) + GenreSign.TotalHeight;
-        Rig.Setup(_carousel, bottom: -0.02f, top: top, _fonts.Serif);
+        var top = SceneUnits.M(_spec.TotalHeightMm) + GenreSign.TotalHeight;
+        Rig.Setup(_carousel, bottom: -0.02f, top: top, _fonts.Serif, _fonts.Sans);
+        Rig.ConfigureFocus(SceneUnits.M(_spec.OuterWidthMm + 28), SceneUnits.M(_spec.ShelfClearHeightMm + _spec.ShelfBoardMm));
         if (options.Closeup)
         {
-            Rig.UseCloseup(SceneUnits.M(spec.ShelfFloorMm(0) + (spec.ShelfClearHeightMm / 2)), visibleHeight: 0.42f);
+            Rig.UseCloseup(SceneUnits.M(_spec.ShelfFloorMm(0) + (_spec.ShelfClearHeightMm / 2)), visibleHeight: 0.42f);
         }
+
+        _sortButton = Rig.AddButton("SortByColour", "Sort by colour", HudCorner.TopRight, SortFocusedGenreByColour);
+
+        BuildBookcases();
+        BuildSigns();
+        BuildBooks();
+        BuildDecorations();
+        _dropMarker = BuildDropMarker();
 
         var vignette = BuildOverlay();
         Mood = new MoodController(environment, key, fill, vignette, Rig);
@@ -88,19 +138,28 @@ public partial class LibraryScene : Node3D
 
         if (_carousel.Count == 0)
         {
-            BuildEmptyState(spec);
+            BuildEmptyState();
         }
 
-        Rig.GoTo(StartUnit(options, sections), animate: false);
+        Rig.GoTo(StartUnit(options), animate: false);
+        if (options.Focus)
+        {
+            Rig.Focus(Rig.CurrentUnit, animate: false);
+            Rig.Scroll(options.FocusScroll, animate: false);
+        }
 
         await _spines.BakeAsync(_books, AppServices.Settings.SpineTextDirection, (node, texture) => node.SetSpineTexture(texture, _materials));
         await RefreshCoversAsync(Rig.CurrentUnit);
         Rig.Settled += OnSettled;
+        Rig.FocusChanged += _ => UpdateSortButton();
+        UpdateSortButton();
         _built = true;
         _log.LogInformation(
-            "Scene built in {Ms} ms: {Books} books, {Units} units, {Models} book meshes, spines baked {Baked} / cached {Cached}",
-            started.ElapsedMilliseconds, _books.Count, _carousel.Count, _meshes.CachedModels, _spines.Baked, _spines.CacheHits);
+            "Scene built in {Ms} ms: {Books} books, {Units} units, {Decorations} decorations ({Models} models), {BookModels} book meshes, spines baked {Baked} / cached {Cached}",
+            started.ElapsedMilliseconds, _books.Count, _carousel.Count, DecorationCount, _decorations.CachedModels, _meshes.CachedModels, _spines.Baked, _spines.CacheHits);
     }
+
+    // ── Input ───────────────────────────────────────────────────────────────────────────────────────────────
 
     public override void _UnhandledInput(InputEvent @event)
     {
@@ -109,28 +168,122 @@ public partial class LibraryScene : Node3D
             return;
         }
 
+        var handled = true;
         switch (@event)
         {
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelDown }:
-                Rig.Step(1);
+                Wheel(1);
                 break;
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp }:
-                Rig.Step(-1);
+                Wheel(-1);
                 break;
-            case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } click:
-                Pick(click.Position);
+            case InputEventMouseButton { ButtonIndex: MouseButton.Left } button:
+                if (button.Pressed)
+                {
+                    PointerDown(button.Position);
+                }
+                else
+                {
+                    PointerUp(button.Position);
+                }
+
                 break;
-            case InputEventKey { Pressed: true, Keycode: Key.Right }:
-                Rig.Step(1);
+            case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right }:
+                CancelDrag();
+                Rig.Unfocus();
                 break;
-            case InputEventKey { Pressed: true, Keycode: Key.Left }:
-                Rig.Step(-1);
+            case InputEventMouseMotion motion:
+                PointerMove(motion.Position);
+                handled = _drag is not null;
+                break;
+            case InputEventKey { Pressed: true } key:
+                handled = HandleKey(key.Keycode);
                 break;
             default:
-                return;
+                handled = false;
+                break;
         }
 
-        GetViewport().SetInputAsHandled();
+        if (handled)
+        {
+            GetViewport().SetInputAsHandled();
+        }
+    }
+
+    /// <summary>
+    /// Left press: arrows, buttons and signs first; in the overview a press on a bookcase focuses it; in the focus
+    /// view a press on a book may become a drag, a press on a neighbouring bookcase focuses that one.
+    /// </summary>
+    public void PointerDown(Vector2 screen)
+    {
+        if (Pick(screen) || LocateScreen(screen) is not { } hit)
+        {
+            return;
+        }
+
+        if (!Rig.Focused || hit.Unit != Rig.CurrentUnit)
+        {
+            Rig.Focus(hit.Unit);
+            return;
+        }
+
+        if (hit.Shelf is { } shelf && BookAt(hit.Unit, shelf, hit.LocalXMm, hit.YMm) is { } book)
+        {
+            _drag = new DragState(book, screen, book.Position - hit.Point, book.Position);
+        }
+    }
+
+    public void PointerMove(Vector2 screen)
+    {
+        if (_drag is null)
+        {
+            return;
+        }
+
+        if (!_drag.Active)
+        {
+            if (screen.DistanceTo(_drag.PressedAt) < DragThresholdPixels)
+            {
+                return;
+            }
+
+            _drag.Active = true;
+            _log.LogDebug("Dragging book {Id}", _drag.Book.Book.Id);
+        }
+
+        AutoScrollAtEdge(screen);
+        if (PointOnShelfPlane(screen) is not { } point)
+        {
+            return;
+        }
+
+        var held = point + _drag.GrabOffset;
+        _drag.Book.Position = new Vector3(held.X, held.Y, _drag.Home.Z + DragLift);
+        UpdateDropTarget(point);
+    }
+
+    /// <summary>Releases a drag: the book takes its new place (saved) or slides back.</summary>
+    public void PointerUp(Vector2 screen)
+    {
+        var drag = _drag;
+        if (drag is null)
+        {
+            return;
+        }
+
+        if (drag.Active && PointOnShelfPlane(screen) is { } point)
+        {
+            UpdateDropTarget(point);
+        }
+
+        _drag = null;
+        _dropMarker.Visible = false;
+        if (drag.Active)
+        {
+            Drop(drag);
+        }
+
+        // A plain click on a book (no drag): pulling it out arrives in M3.
     }
 
     /// <summary>Ray-casts from the camera through a screen point and runs the nearest click target.</summary>
@@ -150,6 +303,364 @@ public partial class LibraryScene : Node3D
         }
 
         return false;
+    }
+
+    /// <summary>Where a book's spine centre is on screen (screenshot scenarios drive the pointer with it).</summary>
+    public Vector2 ScreenPointOf(BookNode book, float heightShare = 0.5f)
+    {
+        ArgumentNullException.ThrowIfNull(book);
+        var height = SceneUnits.M(book.Placement.Size.HeightMm * book.Placement.Scale);
+        return Rig.Camera.UnprojectPosition(book.GlobalPosition + new Vector3(0, height * heightShare, 0));
+    }
+
+    /// <summary>Screen point of a place on a shelf of a carousel unit (millimetres from the inner left).</summary>
+    public Vector2 ScreenPointOf(int unit, int shelf, double localXMm, double heightMm = 120)
+    {
+        var x = SceneUnits.M(_carousel.CenterOf(unit) - (_spec.InnerWidthMm / 2) + localXMm);
+        var y = SceneUnits.M(_spec.ShelfFloorMm(shelf) + heightMm);
+        return Rig.Camera.UnprojectPosition(new Vector3(x, y, -SceneUnits.M(_spec.SpineInsetMm)));
+    }
+
+    private void Wheel(int direction)
+    {
+        if (Rig.Focused)
+        {
+            Rig.Scroll(direction);
+        }
+        else
+        {
+            Rig.Step(direction);
+        }
+    }
+
+    private bool HandleKey(Key key)
+    {
+        switch (key)
+        {
+            case Godot.Key.Right:
+                Rig.Step(1);
+                return true;
+            case Godot.Key.Left:
+                Rig.Step(-1);
+                return true;
+            case Godot.Key.Down when Rig.Focused:
+                Rig.Scroll(1);
+                return true;
+            case Godot.Key.Up when Rig.Focused:
+                Rig.Scroll(-1);
+                return true;
+            case Godot.Key.Enter or Godot.Key.KpEnter when !Rig.Focused && _carousel.Count > 0:
+                Rig.Focus(Rig.CurrentUnit);
+                return true;
+            case Godot.Key.Escape:
+                CancelDrag();
+                Rig.Unfocus();
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    // ── Picking (screen → shelf) ────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>A point on the plane of the spines, with the unit, shelf and position along the shelf there.</summary>
+    private readonly record struct ShelfHit(Vector3 Point, int Unit, int? Shelf, double LocalXMm, double YMm);
+
+    private Vector3? PointOnShelfPlane(Vector2 screen)
+    {
+        var camera = Rig.Camera;
+        var from = camera.ProjectRayOrigin(screen);
+        var direction = camera.ProjectRayNormal(screen);
+        var planeZ = -SceneUnits.M(_spec.SpineInsetMm);
+        if (Mathf.Abs(direction.Z) < 1e-5f)
+        {
+            return null;
+        }
+
+        var t = (planeZ - from.Z) / direction.Z;
+        return t > 0 ? from + (direction * t) : null;
+    }
+
+    private ShelfHit? LocateScreen(Vector2 screen) => PointOnShelfPlane(screen) is { } point ? Locate(point) : null;
+
+    private ShelfHit? Locate(Vector3 point)
+    {
+        var xMm = point.X * 1000.0;
+        var yMm = point.Y * 1000.0;
+        if (_carousel.UnitAt(xMm) is not { } unit || yMm < 0 || yMm > _spec.TotalHeightMm)
+        {
+            return null;
+        }
+
+        var local = xMm - _carousel.CenterOf(unit) + (_spec.InnerWidthMm / 2);
+        return new ShelfHit(point, unit, _spec.ShelfAt(yMm), local, yMm);
+    }
+
+    private BookNode? BookAt(int unit, int shelf, double localXMm, double yMm) =>
+        _books.FirstOrDefault(b =>
+            b.UnitIndex == unit
+            && b.Placement.Shelf == shelf
+            && localXMm >= b.Placement.XMm - 1
+            && localXMm <= b.Placement.XMm + b.Placement.ShelfThicknessMm + 1
+            && yMm <= _spec.ShelfFloorMm(shelf) + (b.Placement.Size.HeightMm * b.Placement.Scale));
+
+    // ── Drag and drop (spec §12.3) ──────────────────────────────────────────────────────────────────────────
+
+    private sealed class DragState(BookNode book, Vector2 pressedAt, Vector3 grabOffset, Vector3 home)
+    {
+        public BookNode Book { get; } = book;
+        public Vector2 PressedAt { get; } = pressedAt;
+        public Vector3 GrabOffset { get; } = grabOffset;
+        public Vector3 Home { get; } = home;
+        public bool Active { get; set; }
+
+        /// <summary>Carousel unit, shelf and insertion index under the pointer, or null when the book cannot go there.</summary>
+        public (int Unit, int Shelf, int Index)? Target { get; set; }
+    }
+
+    /// <summary>Only shelves of the book's own genre accept it; the marker shows where it would go.</summary>
+    private void UpdateDropTarget(Vector3 point)
+    {
+        if (_drag is null)
+        {
+            return;
+        }
+
+        var book = _drag.Book;
+        if (Locate(point) is not { Shelf: { } shelf } hit || _carousel.Units[hit.Unit].GenreId != book.Book.GenreId)
+        {
+            _drag.Target = null;
+            _dropMarker.Visible = false;
+            return;
+        }
+
+        var shelfBooks = _books
+            .Where(b => b.UnitIndex == hit.Unit && b.Placement.Shelf == shelf && b != book)
+            .Select(b => b.Placement)
+            .OrderBy(p => p.XMm)
+            .ToList();
+        var index = ManualArrangement.InsertionIndex(shelfBooks, hit.LocalXMm, book.Book.Id);
+        _drag.Target = (hit.Unit, shelf, index);
+
+        double markerX;
+        if (index < shelfBooks.Count)
+        {
+            markerX = shelfBooks[index].XMm - 3;
+        }
+        else if (shelfBooks.Count > 0)
+        {
+            markerX = shelfBooks[^1].XMm + shelfBooks[^1].ShelfThicknessMm + 3;
+        }
+        else
+        {
+            markerX = Math.Clamp(hit.LocalXMm, 10, _spec.InnerWidthMm - 10);
+        }
+
+        _dropMarker.Position = new Vector3(
+            SceneUnits.M(_carousel.CenterOf(hit.Unit) - (_spec.InnerWidthMm / 2) + markerX),
+            SceneUnits.M(_spec.ShelfFloorMm(shelf) + (_spec.ShelfClearHeightMm * 0.4)),
+            0.012f);
+        _dropMarker.Visible = true;
+    }
+
+    private void Drop(DragState drag)
+    {
+        var book = drag.Book;
+        var genreId = book.Book.GenreId;
+        if (drag.Target is not { } target || _sections.FirstOrDefault(s => s.Genre.Id == genreId) is not { } section)
+        {
+            SlideHome(book);
+            return;
+        }
+
+        var current = ManualArrangement.FromPlacements(section.Placements, _spec.ShelfCount);
+        var slot = ManualArrangement.SlotOf(_carousel.Units[target.Unit].UnitInGenre, target.Shelf, _spec.ShelfCount);
+        var moved = ManualArrangement.Move(current, book.Book.Id, slot, target.Index);
+        if (ManualArrangement.SameAs(current, moved))
+        {
+            SlideHome(book);
+            return;
+        }
+
+        try
+        {
+            var repository = new ShelfOrderRepository(AppServices.Database);
+            repository.SaveGenre(genreId, moved);
+            _slots = repository.GetAll();
+        }
+        catch (Exception ex) when (ex is SqliteException or InvalidOperationException)
+        {
+            _log.LogError(ex, "Saving the shelf order of genre {Genre} failed", genreId);
+            SlideHome(book);
+            return;
+        }
+
+        SetGenreOrder(genreId, GenreOrder.Manual);
+        _log.LogInformation(
+            "Moved book {Id} in {Genre} to unit {Unit}, shelf {Shelf}, position {Index}; genre now in manual order",
+            book.Book.Id, section.Genre.Name, _carousel.Units[target.Unit].UnitInGenre, target.Shelf, target.Index);
+        Relayout(animate: true);
+    }
+
+    private void CancelDrag()
+    {
+        if (_drag is { } drag)
+        {
+            _drag = null;
+            _dropMarker.Visible = false;
+            if (drag.Active)
+            {
+                SlideHome(drag.Book);
+            }
+        }
+    }
+
+    private void SlideHome(BookNode book) =>
+        CreateTween().TweenProperty(book, "position", HomePosition(book), Timings.ShuffleSeconds)
+            .SetTrans(Tween.TransitionType.Cubic)
+            .SetEase(Tween.EaseType.Out);
+
+    /// <summary>Holding a book near the top or bottom edge scrolls the shelves (one pitch per pause).</summary>
+    private void AutoScrollAtEdge(Vector2 screen)
+    {
+        var height = GetViewport().GetVisibleRect().Size.Y;
+        var direction = screen.Y < height * DragEdgeShare ? -1 : screen.Y > height * (1 - DragEdgeShare) ? 1 : 0;
+        var now = Time.GetTicksMsec();
+        if (direction != 0 && now - _lastAutoScrollMs > Timings.DragAutoScrollSeconds * 1000 && Rig.Scroll(direction))
+        {
+            _lastAutoScrollMs = now;
+        }
+    }
+
+    /// <summary>"Sort by colour": the focused genre forgets the owner's arrangement and goes back to rainbow order.</summary>
+    private void SortFocusedGenreByColour()
+    {
+        if (_carousel.Count == 0)
+        {
+            return;
+        }
+
+        var genreId = _carousel.Units[Rig.CurrentUnit].GenreId;
+        try
+        {
+            var repository = new ShelfOrderRepository(AppServices.Database);
+            repository.ResetGenre(genreId);
+            _slots = repository.GetAll();
+        }
+        catch (Exception ex) when (ex is SqliteException or InvalidOperationException)
+        {
+            _log.LogError(ex, "Resetting the shelf order of genre {Genre} failed", genreId);
+            return;
+        }
+
+        SetGenreOrder(genreId, GenreOrder.Rainbow);
+        _log.LogInformation("Genre {Genre} back in colour order", genreId);
+        Relayout(animate: true);
+    }
+
+    private void SetGenreOrder(long genreId, GenreOrder order)
+    {
+        var index = _genres.FindIndex(g => g.Id == genreId);
+        if (index >= 0)
+        {
+            _genres[index] = _genres[index] with { Order = order };
+        }
+    }
+
+    private void UpdateSortButton()
+    {
+        var genre = _carousel.Count > 0 ? _genres.Find(g => g.Id == _carousel.Units[Rig.CurrentUnit].GenreId) : null;
+        _sortButton.SetShown(Rig.Focused && genre?.Order == GenreOrder.Manual);
+    }
+
+    // ── Layout ──────────────────────────────────────────────────────────────────────────────────────────────
+
+    private IReadOnlyList<GenreSection> ComputeSections() =>
+        ShelfLayout.ComputeLibrary(_bookData, _genres, _spec, _slots, AppServices.Settings.ShowDecorations);
+
+    /// <summary>
+    /// Recomputes the layout after the arrangement changed. Books slide to their new places; if a genre gained or
+    /// lost a unit, bookcases and signs are rebuilt and the camera stays on the same genre unit.
+    /// </summary>
+    private void Relayout(bool animate)
+    {
+        var before = _carousel.Units.Select(u => (u.GenreId, u.UnitInGenre)).ToList();
+        CarouselUnit? current = _carousel.Count > 0 ? _carousel.Units[Rig.CurrentUnit] : null;
+        _sections = ComputeSections();
+        _carousel = new CarouselModel(_sections, _spec);
+        var sameRow = before.SequenceEqual(_carousel.Units.Select(u => (u.GenreId, u.UnitInGenre)));
+        if (!sameRow)
+        {
+            BuildBookcases();
+            BuildSigns();
+            var keep = current is null
+                ? 0
+                : _carousel.Units.FirstOrDefault(u => u.GenreId == current.GenreId && u.UnitInGenre == current.UnitInGenre)?.Index
+                    ?? _carousel.FirstUnitOf(current.GenreId) ?? 0;
+            Rig.SetModel(_carousel, keep);
+        }
+
+        foreach (var section in _sections)
+        {
+            var firstUnit = _carousel.FirstUnitOf(section.Genre.Id) ?? 0;
+            foreach (var placement in section.Placements)
+            {
+                var node = _nodesById[placement.BookId];
+                node.Relocate(placement, firstUnit + placement.UnitIndex);
+                var home = HomePosition(node);
+                if (node.Position.IsEqualApprox(home))
+                {
+                    continue;
+                }
+
+                if (animate && sameRow)
+                {
+                    CreateTween().TweenProperty(node, "position", home, Timings.ShuffleSeconds)
+                        .SetTrans(Tween.TransitionType.Cubic)
+                        .SetEase(Tween.EaseType.Out);
+                }
+                else
+                {
+                    node.Position = home;
+                }
+            }
+        }
+
+        BuildDecorations();
+        UpdateSortButton();
+        _ = RefreshCoversSafeAsync(Rig.CurrentUnit);
+    }
+
+    private Vector3 HomePosition(BookNode node)
+    {
+        var placement = node.Placement;
+        var unitX = SceneUnits.M(_carousel.CenterOf(node.UnitIndex));
+        var innerLeft = -SceneUnits.M(_spec.InnerWidthMm) / 2;
+
+        // Cosmetic only: spines are not perfectly flush on a real shelf (0–3 mm).
+        var jitter = SceneUnits.M(SceneUnits.Hash(node.Book.Id) % 4);
+        return new Vector3(
+            unitX + innerLeft + SceneUnits.M(placement.XMm + (placement.ShelfThicknessMm / 2)),
+            SceneUnits.M(_spec.ShelfFloorMm(placement.Shelf)),
+            -SceneUnits.M(_spec.SpineInsetMm) - jitter);
+    }
+
+    // ── Building ────────────────────────────────────────────────────────────────────────────────────────────
+
+    private Node3D AddRoot(string name)
+    {
+        var root = new Node3D { Name = name };
+        AddChild(root);
+        return root;
+    }
+
+    private static void Clear(Node root)
+    {
+        foreach (var child in root.GetChildren())
+        {
+            root.RemoveChild(child);
+            child.QueueFree();
+        }
     }
 
     private (WorldEnvironment Environment, DirectionalLight3D Key, DirectionalLight3D Fill) BuildLights()
@@ -193,63 +704,127 @@ public partial class LibraryScene : Node3D
         return (environment, key, fill);
     }
 
-    private void BuildBookcases(BookcaseUnitSpec spec)
+    private void BuildBookcases()
     {
-        var root = new Node3D { Name = "Bookcases" };
-        AddChild(root);
-        var mesh = BookcaseNode.BuildMesh(spec);
+        Clear(_bookcaseRoot);
+        var mesh = BookcaseNode.BuildMesh(_spec);
         IReadOnlyList<CarouselUnit> units = _carousel.Count == 0 ? [new CarouselUnit(0, 0, 0, 0)] : _carousel.Units;
         foreach (var unit in units)
         {
             var bookcase = new BookcaseNode { Position = new Vector3(SceneUnits.M(unit.CenterXMm), 0, 0) };
             bookcase.Setup(unit.Index, mesh, _materials);
-            root.AddChild(bookcase);
+            _bookcaseRoot.AddChild(bookcase);
         }
     }
 
-    private void BuildSigns(IReadOnlyList<GenreSection> sections, BookcaseUnitSpec spec)
+    private void BuildSigns()
     {
-        var root = new Node3D { Name = "Signs" };
-        AddChild(root);
-        foreach (var section in sections)
+        Clear(_signRoot);
+        foreach (var section in _sections)
         {
             var first = _carousel.FirstUnitOf(section.Genre.Id) ?? 0;
             var last = first + section.UnitCount - 1;
             var x = SceneUnits.M((_carousel.CenterOf(first) + _carousel.CenterOf(last)) / 2);
-            var sign = new GenreSign { Position = new Vector3(x, SceneUnits.M(spec.TotalHeightMm), -0.05f) };
-            root.AddChild(sign);
+            var sign = new GenreSign { Position = new Vector3(x, SceneUnits.M(_spec.TotalHeightMm), -0.05f) };
+            _signRoot.AddChild(sign);
             sign.Setup(section.Genre, _fonts.SerifBold, _materials, () => Rig.GoTo(first, animate: true));
         }
     }
 
-    private void BuildBooks(IReadOnlyList<GenreSection> sections, IReadOnlyList<Book> books, BookcaseUnitSpec spec)
+    private void BuildBooks()
     {
-        var byId = books.ToDictionary(b => b.Id);
-        var innerLeft = -SceneUnits.M(spec.InnerWidthMm) / 2;
-        foreach (var section in sections)
+        var byId = _bookData.ToDictionary(b => b.Id);
+        foreach (var section in _sections)
         {
             var firstUnit = _carousel.FirstUnitOf(section.Genre.Id) ?? 0;
             foreach (var placement in section.Placements)
             {
                 var book = byId[placement.BookId];
-                var unitIndex = firstUnit + placement.UnitIndex;
-                var unitX = SceneUnits.M(_carousel.CenterOf(unitIndex));
-
-                // Cosmetic only: spines are not perfectly flush on a real shelf (0–3 mm).
-                var jitter = SceneUnits.M(SceneUnits.Hash(book.Id) % 4);
-                var node = new BookNode
-                {
-                    Position = new Vector3(
-                        unitX + innerLeft + SceneUnits.M(placement.XMm + (placement.ShelfThicknessMm / 2)),
-                        SceneUnits.M(spec.ShelfFloorMm(placement.Shelf)),
-                        -SceneUnits.M(spec.SpineInsetMm) - jitter),
-                    Scale = Vector3.One * (float)placement.Scale,
-                };
-                node.Setup(book, placement, unitIndex, _meshes.Get(book.Format, placement.Size), _materials);
+                var node = new BookNode { Scale = Vector3.One * (float)placement.Scale };
+                node.Setup(book, placement, firstUnit + placement.UnitIndex, _meshes.Get(book.Format, placement.Size), _materials);
+                node.Position = HomePosition(node);
                 _bookRoot.AddChild(node);
                 _books.Add(node);
+                _nodesById[book.Id] = node;
             }
         }
+    }
+
+    /// <summary>Decorations from Core's plan (spec §12.2); lamps get a small warm downlight that fades out with distance.</summary>
+    private void BuildDecorations()
+    {
+        Clear(_decorationRoot);
+        var innerLeft = -SceneUnits.M(_spec.InnerWidthMm) / 2;
+        foreach (var section in _sections)
+        {
+            var firstUnit = _carousel.FirstUnitOf(section.Genre.Id) ?? 0;
+            foreach (var decoration in section.Decorations)
+            {
+                var model = _decorations.Get(decoration.Kind, decoration.Variant);
+                var depthMm = decoration.Kind == DecorationKind.Bookend ? _spec.SpineInsetMm + 68 : _spec.DepthMm * 0.45;
+                var node = new MeshInstance3D
+                {
+                    Name = $"{decoration.Kind}{decoration.UnitIndex}-{decoration.Shelf}",
+                    Mesh = model.Mesh,
+                    Position = new Vector3(
+                        SceneUnits.M(_carousel.CenterOf(firstUnit + decoration.UnitIndex)) + innerLeft + SceneUnits.M(decoration.XMm + (decoration.WidthMm / 2)),
+                        SceneUnits.M(_spec.ShelfFloorMm(decoration.Shelf)),
+                        -SceneUnits.M(depthMm)),
+                    Rotation = new Vector3(0, YawOf(decoration), 0),
+                };
+                if (model.LightAt is { } bulb)
+                {
+                    // A short downlight: a warm pool on its own shelf without shining through the boards (no shadows).
+                    node.AddChild(new SpotLight3D
+                    {
+                        Name = "Glow",
+                        Position = bulb,
+                        RotationDegrees = new Vector3(-90, 0, 0),
+                        LightColor = new Color("#FFC98A"),
+                        LightEnergy = 1.4f,
+                        SpotRange = 0.3f,
+                        SpotAngle = 72f,
+                        SpotAttenuation = 1.2f,
+                        ShadowEnabled = false,
+                        DistanceFadeEnabled = true,
+                        DistanceFadeBegin = 5f,
+                        DistanceFadeLength = 1.5f,
+                    });
+                }
+
+                _decorationRoot.AddChild(node);
+            }
+        }
+    }
+
+    /// <summary>A little turn so decorations do not all face dead ahead; the duck faces left or right.</summary>
+    private static float YawOf(DecorationPlacement decoration) => decoration.Kind switch
+    {
+        DecorationKind.Bookend => 0f,
+        DecorationKind.BrickDuck => decoration.Mirrored ? Mathf.Pi + 0.35f : -0.35f,
+        DecorationKind.Frame or DecorationKind.BookStack => (decoration.Mirrored ? -1 : 1) * 0.12f,
+        DecorationKind.Plant or DecorationKind.Succulent or DecorationKind.Candles or DecorationKind.Globe or DecorationKind.Hourglass or DecorationKind.Lamp
+            => decoration.Variant * 0.8f,
+        _ => (decoration.Mirrored ? -1 : 1) * (0.12f + (0.08f * decoration.Variant)),
+    };
+
+    /// <summary>Thin warm bar showing where a dragged book would go.</summary>
+    private MeshInstance3D BuildDropMarker()
+    {
+        var marker = new MeshInstance3D
+        {
+            Name = "DropMarker",
+            Mesh = new BoxMesh { Size = new Vector3(0.004f, SceneUnits.M(_spec.ShelfClearHeightMm * 0.75), 0.004f) },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            MaterialOverride = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                AlbedoColor = new Color("#FFE6B0"),
+            },
+            Visible = false,
+        };
+        AddChild(marker);
+        return marker;
     }
 
     private ColorRect BuildOverlay()
@@ -262,7 +837,7 @@ public partial class LibraryScene : Node3D
         return vignette;
     }
 
-    private void BuildEmptyState(BookcaseUnitSpec spec)
+    private void BuildEmptyState()
     {
         AddChild(new Label3D
         {
@@ -275,16 +850,16 @@ public partial class LibraryScene : Node3D
             OutlineModulate = new Color(0, 0, 0, 0.5f),
             OutlineSize = 12,
             Shaded = false,
-            Position = new Vector3(0, SceneUnits.M(spec.ShelfFloorMm(2)) + 0.14f, 0.02f),
+            Position = new Vector3(0, SceneUnits.M(_spec.ShelfFloorMm(2)) + 0.14f, 0.02f),
             HorizontalAlignment = HorizontalAlignment.Center,
         });
     }
 
-    private int StartUnit(LibraryOptions options, IReadOnlyList<GenreSection> sections)
+    private int StartUnit(LibraryOptions options)
     {
         if (options.StartGenre is { } genreName)
         {
-            var section = sections.FirstOrDefault(s => string.Equals(s.Genre.Name, genreName, StringComparison.Ordinal));
+            var section = _sections.FirstOrDefault(s => string.Equals(s.Genre.Name, genreName, StringComparison.Ordinal));
             if (section is not null && _carousel.FirstUnitOf(section.Genre.Id) is { } first)
             {
                 return first + Math.Clamp(options.StartUnitInGenre, 0, section.UnitCount - 1);
@@ -297,7 +872,13 @@ public partial class LibraryScene : Node3D
         return options.StartUnit < 0 ? _carousel.Count + options.StartUnit : options.StartUnit;
     }
 
-    private void OnSettled(int unit) => _ = RefreshCoversSafeAsync(unit);
+    // ── Covers ──────────────────────────────────────────────────────────────────────────────────────────────
+
+    private void OnSettled(int unit)
+    {
+        UpdateSortButton();
+        _ = RefreshCoversSafeAsync(unit);
+    }
 
     private async Task RefreshCoversSafeAsync(int unit)
     {

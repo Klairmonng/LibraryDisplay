@@ -166,4 +166,10 @@ public sealed record LibraryOptions
 
     /// <summary>Close camera on the top shelves, for reading spine text in review shots.</summary>
     public bool Closeup { get; init; }
+
+    /// <summary>Start in the focus view of the start unit (spec §12.4).</summary>
+    public bool Focus { get; init; }
+
+    /// <summary>Shelf pitches scrolled down in the focus view at start.</summary>
+    public int FocusScroll { get; init; }
 }

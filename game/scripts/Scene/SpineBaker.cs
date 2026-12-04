@@ -14,7 +14,7 @@ namespace LibraryDisplay.Game.Scene;
 public sealed class SpineBaker(CanvasBaker canvas, FontLibrary fonts, Texture2D noise, string cacheDirectory, ILogger log)
 {
     public const float PixelsPerMm = 5f;
-    private const int Version = 1;
+    private const int Version = 2;
 
     public int CacheHits { get; private set; }
     public int Baked { get; private set; }
