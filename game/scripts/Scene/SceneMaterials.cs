@@ -65,6 +65,18 @@ public sealed class SceneMaterials
         return material;
     }
 
+    /// <summary>A summary page: matte paper (or e-ink) that stays readable under the dimmed, moody lights.</summary>
+    public static StandardMaterial3D Page(Texture2D texture)
+    {
+        var material = Lit(Colors.White, 0.95f);
+        material.AlbedoTexture = texture;
+        material.EmissionEnabled = true;
+        material.EmissionTexture = texture;
+        material.Emission = Colors.White;
+        material.EmissionEnergyMultiplier = 0.35f;
+        return material;
+    }
+
     public static StandardMaterial3D Lit(Color color, float roughness)
     {
         return new StandardMaterial3D

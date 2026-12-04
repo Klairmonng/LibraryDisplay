@@ -14,6 +14,8 @@ public partial class GenreSign : Node3D
     private const int MaxFontSize = 112;
     private const float PixelSize = 0.00042f;
 
+    private MeshInstance3D _frame = null!;
+
     public Genre Genre { get; private set; } = null!;
 
     /// <summary>Total height above the bookcase top (for camera framing).</summary>
@@ -32,6 +34,7 @@ public partial class GenreSign : Node3D
             MaterialOverride = materials.WoodDark,
         };
         AddChild(frame);
+        _frame = frame;
 
         var face = new MeshInstance3D
         {
@@ -75,6 +78,20 @@ public partial class GenreSign : Node3D
         var target = ClickTarget.Box("Click", new Vector3(PlaqueWidth, PlaqueHeight + 0.02f, 0.06f), onClick);
         target.Position = frame.Position;
         AddChild(target);
+    }
+
+    /// <summary>A picked genre's sign glows briefly in the accent colour (spec §3.8 arrival), then fades.</summary>
+    public void Glow(Color accent, double seconds)
+    {
+        var hull = OutlineGlow.Hull("Glow", _frame.Mesh, Vector3.Zero, 0.007f);
+        _frame.AddChild(hull);
+        var tween = CreateTween();
+        tween.TweenMethod(
+            Callable.From<float>(t => OutlineGlow.SetColor(hull, new Color(accent, 0.95f * Mathf.Min(1f, t * 5f) * (1f - t)))),
+            0f,
+            1f,
+            seconds);
+        tween.TweenCallback(Callable.From(hull.QueueFree));
     }
 
     /// <summary>Largest font size whose text fits 88 % of the plaque width (genre names can be long or Cyrillic).</summary>

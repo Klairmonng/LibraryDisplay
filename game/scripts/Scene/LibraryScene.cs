@@ -1,8 +1,12 @@
 using Godot;
 using LibraryDisplay.Core.Domain;
+using LibraryDisplay.Core.Interaction;
 using LibraryDisplay.Core.Layout;
+using LibraryDisplay.Core.Search;
 using LibraryDisplay.Core.Storage;
 using LibraryDisplay.Game.App;
+using LibraryDisplay.Game.Interaction;
+using LibraryDisplay.Game.Search;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 
@@ -11,11 +15,15 @@ namespace LibraryDisplay.Game.Scene;
 /// <summary>
 /// The 3D library (architect data flow 1): loads books, genres and the owner's shelf order, asks Core for the
 /// layout, decorations and carousel, builds bookcases, signs, books and decorations, then bakes spines. Handles the
-/// overview ↔ focus view (spec §12.4) and dragging a book to a new place (spec §12.3). Godot code here renders
-/// Core's answers; the rules (layout, insertion, arrangement) live in Core.
+/// overview ↔ focus view (spec §12.4), dragging a book to a new place (spec §12.3), and is the single input path
+/// (ADR-003 SceneInput: event positions only) for book interaction (spec §3.6) and search travel (spec §3.8).
+/// Godot code here renders Core's answers; the rules (layout, insertion, arrangement, interaction) live in Core.
 /// </summary>
-public partial class LibraryScene : Node3D
+public partial class LibraryScene : Node3D, IBookShelfHost
 {
+    /// <summary>Hover lift (spec §3.6: ~3 mm).</summary>
+    private const float HoverLift = 0.003f;
+
     /// <summary>Pointer travel before a press on a book becomes a drag.</summary>
     private const float DragThresholdPixels = 6f;
 
@@ -48,6 +56,14 @@ public partial class LibraryScene : Node3D
     private HudButton _sortButton = null!;
     private MeshInstance3D _dropMarker = null!;
     private DragState? _drag;
+    private InspectPress? _inspectPress;
+    private BookNode? _hovered;
+    private readonly Dictionary<BookNode, Tween> _hoverTweens = [];
+    private PageRenderer _pages = null!;
+    private InteractionController _interaction = null!;
+    private TravelDirector _travel = null!;
+    private SearchPopup _search = null!;
+    private HudButton _searchButton = null!;
     private ulong _lastAutoScrollMs;
     private bool _built;
     private int _coverRequest;
@@ -68,6 +84,22 @@ public partial class LibraryScene : Node3D
 
     /// <summary>The "Sort by colour" button (shown in the focus view of a manually ordered genre).</summary>
     public HudButton SortButton => _sortButton;
+
+    /// <summary>Pull-out / inspect / open / put back (spec §3.6).</summary>
+    public InteractionController Interaction => _interaction;
+
+    /// <summary>Search trips (spec §3.8).</summary>
+    public TravelDirector Travel => _travel;
+
+    /// <summary>The pop-up search box (spec §3.8).</summary>
+    public SearchPopup SearchBox => _search;
+
+    /// <summary>The book under the pointer in the focus view, if any.</summary>
+    public BookNode? Hovered => _hovered;
+
+    public Color Accent => Mood.Current.Accent.ToColor();
+
+    public PageRenderer Pages => _pages;
 
     /// <summary>Builds the whole scene; completes when spines and nearby covers are on the books.</summary>
     public async Task BuildAsync(LibraryOptions options)
@@ -123,6 +155,8 @@ public partial class LibraryScene : Node3D
         }
 
         _sortButton = Rig.AddButton("SortByColour", "Sort by colour", HudCorner.TopRight, SortFocusedGenreByColour);
+        _searchButton = Rig.AddButton("Find", "Find a book…", HudCorner.BottomRight, OpenSearch);
+        _pages = new PageRenderer(_baker, _fonts, _materials.ClothNoise);
 
         BuildBookcases();
         BuildSigns();
@@ -135,6 +169,17 @@ public partial class LibraryScene : Node3D
         Mood.Apply(options.Mood is { } moodId
             ? Moods.Resolve(moodId, AppServices.Settings.CustomColor)
             : AppServices.Settings.ResolveMood());
+
+        _interaction = new InteractionController();
+        AddChild(_interaction);
+        _interaction.Setup(this);
+        _interaction.StateChanged += _ => UpdateButtons();
+        _travel = new TravelDirector();
+        AddChild(_travel);
+        _search = new SearchPopup();
+        AddChild(_search);
+        _search.Setup(QueryLibrary, _fonts);
+        _search.Picked += OnSearchPicked;
 
         if (_carousel.Count == 0)
         {
@@ -151,8 +196,8 @@ public partial class LibraryScene : Node3D
         await _spines.BakeAsync(_books, AppServices.Settings.SpineTextDirection, (node, texture) => node.SetSpineTexture(texture, _materials));
         await RefreshCoversAsync(Rig.CurrentUnit);
         Rig.Settled += OnSettled;
-        Rig.FocusChanged += _ => UpdateSortButton();
-        UpdateSortButton();
+        Rig.FocusChanged += _ => UpdateButtons();
+        UpdateButtons();
         _built = true;
         _log.LogInformation(
             "Scene built in {Ms} ms: {Books} books, {Units} units, {Decorations} decorations ({Models} models), {BookModels} book meshes, spines baked {Baked} / cached {Cached}",
@@ -177,6 +222,12 @@ public partial class LibraryScene : Node3D
             case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp }:
                 Wheel(-1);
                 break;
+            case InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right } when _interaction.BookOut:
+                _inspectPress = null;
+                _interaction.PutBack();
+                break;
+            case InputEventMouseButton { ButtonIndex: MouseButton.Right } when Rig.Locked:
+                break;
             case InputEventMouseButton { ButtonIndex: MouseButton.Left } button:
                 if (button.Pressed)
                 {
@@ -194,10 +245,10 @@ public partial class LibraryScene : Node3D
                 break;
             case InputEventMouseMotion motion:
                 PointerMove(motion.Position);
-                handled = _drag is not null;
+                handled = _drag is not null || _inspectPress is not null;
                 break;
             case InputEventKey { Pressed: true } key:
-                handled = HandleKey(key.Keycode);
+                handled = HandleKey(key);
                 break;
             default:
                 handled = false;
@@ -216,6 +267,23 @@ public partial class LibraryScene : Node3D
     /// </summary>
     public void PointerDown(Vector2 screen)
     {
+        if (_interaction.Busy)
+        {
+            return; // animations and search trips ignore clicks (no queued actions)
+        }
+
+        if (_interaction.BookOut)
+        {
+            // Inspecting: the panel buttons, else a press that turns the book or (released in place) clicks away.
+            if (!Pick(screen, hudOnly: true))
+            {
+                _inspectPress = new InspectPress(screen);
+            }
+
+            return;
+        }
+
+        ClearHover(snap: true);
         if (Pick(screen) || LocateScreen(screen) is not { } hit)
         {
             return;
@@ -235,8 +303,22 @@ public partial class LibraryScene : Node3D
 
     public void PointerMove(Vector2 screen)
     {
+        if (_inspectPress is { } press)
+        {
+            if (!press.Active && screen.DistanceTo(press.PressedAt) < DragThresholdPixels)
+            {
+                return;
+            }
+
+            press.Active = true;
+            _interaction.Turn(screen - press.Last);
+            press.Last = screen;
+            return;
+        }
+
         if (_drag is null)
         {
+            UpdateHover(screen);
             return;
         }
 
@@ -262,9 +344,31 @@ public partial class LibraryScene : Node3D
         UpdateDropTarget(point);
     }
 
-    /// <summary>Releases a drag: the book takes its new place (saved) or slides back.</summary>
+    /// <summary>Releases a drag (the book takes its new place, saved, or slides back) or completes a click.</summary>
     public void PointerUp(Vector2 screen)
     {
+        if (_inspectPress is { } press)
+        {
+            _inspectPress = null;
+            if (press.Active || _interaction.Hits(screen))
+            {
+                return;
+            }
+
+            // Clicking another book of this bookcase swaps books; anything else puts the book back.
+            if (LocateScreen(screen) is { Shelf: { } shelf } hit && hit.Unit == Rig.CurrentUnit
+                && BookAt(hit.Unit, shelf, hit.LocalXMm, hit.YMm) is { } other && other != _interaction.Current)
+            {
+                _interaction.ClickBook(other);
+            }
+            else
+            {
+                _interaction.PutBack();
+            }
+
+            return;
+        }
+
         var drag = _drag;
         if (drag is null)
         {
@@ -282,12 +386,17 @@ public partial class LibraryScene : Node3D
         {
             Drop(drag);
         }
-
-        // A plain click on a book (no drag): pulling it out arrives in M3.
+        else
+        {
+            _interaction.ClickBook(drag.Book); // a plain click pulls the book out (spec §3.6)
+        }
     }
 
-    /// <summary>Ray-casts from the camera through a screen point and runs the nearest click target.</summary>
-    public bool Pick(Vector2 screenPosition)
+    /// <summary>
+    /// Ray-casts from the camera through a screen point and runs the nearest click target; with
+    /// <paramref name="hudOnly"/> only camera-fixed buttons count (while a book is in hand).
+    /// </summary>
+    public bool Pick(Vector2 screenPosition, bool hudOnly = false)
     {
         var camera = Rig.Camera;
         var from = camera.ProjectRayOrigin(screenPosition);
@@ -296,7 +405,7 @@ public partial class LibraryScene : Node3D
         query.CollideWithAreas = true;
         query.CollideWithBodies = false;
         var hit = GetWorld3D().DirectSpaceState.IntersectRay(query);
-        if (hit.Count > 0 && hit["collider"].AsGodotObject() is ClickTarget target)
+        if (hit.Count > 0 && hit["collider"].AsGodotObject() is ClickTarget target && (!hudOnly || target.GetParent() is HudButton))
         {
             target.Clicked?.Invoke();
             return true;
@@ -321,8 +430,16 @@ public partial class LibraryScene : Node3D
         return Rig.Camera.UnprojectPosition(new Vector3(x, y, -SceneUnits.M(_spec.SpineInsetMm)));
     }
 
+    /// <summary>Height (metres) of the middle of a shelf's clear space.</summary>
+    public float ShelfMiddle(int shelf) => SceneUnits.M(_spec.ShelfFloorMm(shelf) + (_spec.ShelfClearHeightMm / 2));
+
     private void Wheel(int direction)
     {
+        if (Rig.Locked)
+        {
+            return;
+        }
+
         if (Rig.Focused)
         {
             Rig.Scroll(direction);
@@ -333,8 +450,25 @@ public partial class LibraryScene : Node3D
         }
     }
 
-    private bool HandleKey(Key key)
+    private bool HandleKey(InputEventKey @event)
     {
+        var key = @event.Keycode;
+        if ((key == Godot.Key.F && @event.CtrlPressed && !@event.AltPressed) || key == Godot.Key.Slash || @event.Unicode == '/')
+        {
+            OpenSearch();
+            return true;
+        }
+
+        if (Rig.Locked)
+        {
+            if (key == Godot.Key.Escape)
+            {
+                _interaction.PutBack();
+            }
+
+            return true; // the carousel stays put while a book is out or a trip runs
+        }
+
         switch (key)
         {
             case Godot.Key.Right:
@@ -359,6 +493,195 @@ public partial class LibraryScene : Node3D
             default:
                 return false;
         }
+    }
+
+    // ── Hover (spec §3.6) ──────────────────────────────────────────────────────────────────────────────────
+
+    /// <summary>A press while a book is in hand: a drag turns it, a release in place is a click.</summary>
+    private sealed class InspectPress(Vector2 pressedAt)
+    {
+        public Vector2 PressedAt { get; } = pressedAt;
+        public Vector2 Last { get; set; } = pressedAt;
+        public bool Active { get; set; }
+    }
+
+    /// <summary>In the focus view the book under the pointer lifts ~3 mm and glows in the mood's accent.</summary>
+    private void UpdateHover(Vector2 screen)
+    {
+        BookNode? book = null;
+        if (Rig.Focused && !Rig.Locked && !_interaction.BookOut
+            && LocateScreen(screen) is { Shelf: { } shelf } hit && hit.Unit == Rig.CurrentUnit)
+        {
+            book = BookAt(hit.Unit, shelf, hit.LocalXMm, hit.YMm);
+        }
+
+        if (book == _hovered)
+        {
+            return;
+        }
+
+        ClearHover(snap: false);
+        if (book is null)
+        {
+            return;
+        }
+
+        _hovered = book;
+        book.SetGlow(new Color(Accent, 0.9f));
+        HoverTo(book, HomePosition(book) + new Vector3(0, HoverLift, 0));
+    }
+
+    private void ClearHover(bool snap)
+    {
+        if (_hovered is not { } book)
+        {
+            return;
+        }
+
+        _hovered = null;
+        book.SetGlow(null);
+        if (snap)
+        {
+            KillHoverTween(book);
+            book.Position = HomePosition(book);
+        }
+        else
+        {
+            HoverTo(book, HomePosition(book));
+        }
+    }
+
+    private void HoverTo(BookNode book, Vector3 position)
+    {
+        KillHoverTween(book);
+        var tween = CreateTween();
+        tween.TweenProperty(book, "position", position, Timings.HoverSeconds).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
+        tween.Finished += () => _hoverTweens.Remove(book);
+        _hoverTweens[book] = tween;
+    }
+
+    private void KillHoverTween(BookNode book)
+    {
+        if (_hoverTweens.Remove(book, out var tween))
+        {
+            tween.Kill();
+        }
+    }
+
+    // ── Shelf host for the interaction controller ──────────────────────────────────────────────────────────
+
+    public Transform3D HomeTransform(BookNode book)
+    {
+        ArgumentNullException.ThrowIfNull(book);
+        return new Transform3D(Basis.Identity.Scaled(Vector3.One * (float)book.Placement.Scale), HomePosition(book));
+    }
+
+    public async Task EnsureCoverAsync(BookNode book)
+    {
+        ArgumentNullException.ThrowIfNull(book);
+        if (book.HasCoverTexture)
+        {
+            return;
+        }
+
+        var textures = await _covers.GetManyAsync([book.Book]);
+        book.SetCoverTexture(textures[0], _materials);
+    }
+
+    public SummaryPage PageFor(Book book) => SummaryPage.For(book, _genres.Find(g => g.Id == book.GenreId)?.Name);
+
+    public BookNode? BookById(long id) => _nodesById.GetValueOrDefault(id);
+
+    // ── Search and travel (spec §3.8) ──────────────────────────────────────────────────────────────────────
+
+    /// <summary>Opens the pop-up search box at the top-centre of the Display window.</summary>
+    public void OpenSearch()
+    {
+        if (_carousel.Count == 0 || _interaction.Busy)
+        {
+            return;
+        }
+
+        ClearHover(snap: false);
+        var window = GetWindow();
+        _search.SetAccent(Accent);
+        _search.Open(new Rect2I(window.Position, window.Size));
+    }
+
+    /// <summary>Only genres with books are on screen, so only those are offered.</summary>
+    private IReadOnlyList<SearchResult> QueryLibrary(string text) =>
+        LibrarySearch.Query(text, _bookData, _genres.Where(g => _carousel.FirstUnitOf(g.Id) is not null));
+
+    private void OnSearchPicked(SearchResult result)
+    {
+        BookNode? book = result.Book is { } picked ? BookById(picked.Id) : null;
+        var target = book?.UnitIndex ?? _carousel.FirstUnitOf(result.Genre.Id) ?? Rig.CurrentUnit;
+        _log.LogInformation("Search picked {What} '{Name}' in unit {Unit}", book is null ? "genre" : "book", book?.Book.Title ?? result.Genre.Name, target);
+        ClearHover(snap: true);
+        CancelDrag();
+        _interaction.RequestTravel(() => _ = TravelSafeAsync(target, book, result.Genre.Id));
+    }
+
+    private async Task TravelSafeAsync(int target, BookNode? book, long genreId)
+    {
+        try
+        {
+            await TravelAsync(target, book, genreId);
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Search travel to unit {Unit} failed", target);
+            _interaction.Arrive(null);
+        }
+    }
+
+    /// <summary>Glide or collapse to the target; a book then glows and is pulled out, a genre's sign glows.</summary>
+    private async Task TravelAsync(int target, BookNode? book, long genreId)
+    {
+        await _travel.RunAsync(target, _carousel, Rig, UnitBoundNodes());
+        if (book is not null)
+        {
+            if (!Rig.Focused)
+            {
+                Rig.Focus(target);
+            }
+
+            Rig.ShowHeight(ShelfMiddle(book.Placement.Shelf));
+            await Wait(Timings.FocusSeconds);
+            book.SetGlow(new Color(Accent, 0.95f));
+            await Wait(Timings.ArrivalGlowSeconds);
+            book.SetGlow(null);
+            _interaction.Arrive(book);
+            return;
+        }
+
+        Rig.Unfocus();
+        if (_signRoot.GetChildren().OfType<GenreSign>().FirstOrDefault(s => s.Genre.Id == genreId) is { } sign)
+        {
+            sign.Glow(Accent, Timings.SignGlowSeconds);
+        }
+
+        _interaction.Arrive(null);
+    }
+
+    private async Task Wait(double seconds) =>
+        await ToSignal(GetTree().CreateTimer(seconds), SceneTreeTimer.SignalName.Timeout);
+
+    /// <summary>Everything that belongs to a carousel unit, so a collapse trip can squeeze the units in between.</summary>
+    private List<UnitBound> UnitBoundNodes()
+    {
+        var nodes = new List<UnitBound>();
+        nodes.AddRange(_bookcaseRoot.GetChildren().OfType<BookcaseNode>().Select(c => new UnitBound(c, c.UnitIndex, c.UnitIndex)));
+        nodes.AddRange(_books.Select(b => new UnitBound(b, b.UnitIndex, b.UnitIndex)));
+        foreach (var decoration in _decorationRoot.GetChildren().OfType<Node3D>().Where(d => d.HasMeta("unit")))
+        {
+            var unit = decoration.GetMeta("unit").AsInt32();
+            nodes.Add(new UnitBound(decoration, unit, unit));
+        }
+
+        nodes.AddRange(_signRoot.GetChildren().OfType<GenreSign>()
+            .Select(s => new UnitBound(s, s.GetMeta("firstUnit").AsInt32(), s.GetMeta("lastUnit").AsInt32())));
+        return nodes;
     }
 
     // ── Picking (screen → shelf) ────────────────────────────────────────────────────────────────────────────
@@ -567,10 +890,12 @@ public partial class LibraryScene : Node3D
         }
     }
 
-    private void UpdateSortButton()
+    /// <summary>"Sort by colour" (focus view of a manual genre) and "Find a book…" hide while a book is out or a trip runs.</summary>
+    private void UpdateButtons()
     {
         var genre = _carousel.Count > 0 ? _genres.Find(g => g.Id == _carousel.Units[Rig.CurrentUnit].GenreId) : null;
-        _sortButton.SetShown(Rig.Focused && genre?.Order == GenreOrder.Manual);
+        _sortButton.SetShown(Rig.Focused && !Rig.Locked && genre?.Order == GenreOrder.Manual);
+        _searchButton.SetShown(_carousel.Count > 0 && !Rig.Locked);
     }
 
     // ── Layout ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -584,6 +909,7 @@ public partial class LibraryScene : Node3D
     /// </summary>
     private void Relayout(bool animate)
     {
+        ClearHover(snap: true);
         var before = _carousel.Units.Select(u => (u.GenreId, u.UnitInGenre)).ToList();
         CarouselUnit? current = _carousel.Count > 0 ? _carousel.Units[Rig.CurrentUnit] : null;
         _sections = ComputeSections();
@@ -627,7 +953,7 @@ public partial class LibraryScene : Node3D
         }
 
         BuildDecorations();
-        UpdateSortButton();
+        UpdateButtons();
         _ = RefreshCoversSafeAsync(Rig.CurrentUnit);
     }
 
@@ -726,6 +1052,8 @@ public partial class LibraryScene : Node3D
             var last = first + section.UnitCount - 1;
             var x = SceneUnits.M((_carousel.CenterOf(first) + _carousel.CenterOf(last)) / 2);
             var sign = new GenreSign { Position = new Vector3(x, SceneUnits.M(_spec.TotalHeightMm), -0.05f) };
+            sign.SetMeta("firstUnit", first);
+            sign.SetMeta("lastUnit", last);
             _signRoot.AddChild(sign);
             sign.Setup(section.Genre, _fonts.SerifBold, _materials, () => Rig.GoTo(first, animate: true));
         }
@@ -772,6 +1100,7 @@ public partial class LibraryScene : Node3D
                         -SceneUnits.M(depthMm)),
                     Rotation = new Vector3(0, YawOf(decoration), 0),
                 };
+                node.SetMeta("unit", firstUnit + decoration.UnitIndex);
                 if (model.LightAt is { } bulb)
                 {
                     // A short downlight: a warm pool on its own shelf without shining through the boards (no shadows).
@@ -876,7 +1205,7 @@ public partial class LibraryScene : Node3D
 
     private void OnSettled(int unit)
     {
-        UpdateSortButton();
+        UpdateButtons();
         _ = RefreshCoversSafeAsync(unit);
     }
 

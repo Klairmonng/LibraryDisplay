@@ -7,6 +7,10 @@ public enum HudCorner
 {
     TopLeft,
     TopRight,
+    BottomRight,
+
+    /// <summary>Placed by its owner (e.g. the inspect panel), not by the rig's corner layout.</summary>
+    Free,
 }
 
 /// <summary>
@@ -22,6 +26,8 @@ public partial class HudButton : Node3D
 
     private Label3D _label = null!;
     private ClickTarget _click = null!;
+    private MeshInstance3D _panel = null!;
+    private Font _font = null!;
 
     public HudCorner Corner { get; private set; }
 
@@ -33,9 +39,8 @@ public partial class HudButton : Node3D
     public static HudButton Create(string name, string text, Font font, HudCorner corner, Action onClick)
     {
         ArgumentNullException.ThrowIfNull(font);
-        var button = new HudButton { Name = name, Corner = corner };
-        var textSize = font.GetStringSize(text, HorizontalAlignment.Left, -1, FontSize) * PixelSize;
-        button.PanelSize = new Vector2(textSize.X + (4 * Padding), (font.GetHeight(FontSize) * PixelSize) + (2 * Padding));
+        var button = new HudButton { Name = name, Corner = corner, _font = font };
+        button.PanelSize = MeasurePanel(font, text);
 
         var panel = new MeshInstance3D
         {
@@ -52,6 +57,7 @@ public partial class HudButton : Node3D
             },
         };
         button.AddChild(panel);
+        button._panel = panel;
 
         button._label = new Label3D
         {
@@ -82,4 +88,20 @@ public partial class HudButton : Node3D
     }
 
     public void SetAccent(Color accent) => _label.Modulate = new Color(accent, 0.95f);
+
+    /// <summary>New caption ([Open] ↔ [Close]); the panel and click area follow the text width.</summary>
+    public void SetText(string text)
+    {
+        _label.Text = text;
+        PanelSize = MeasurePanel(_font, text);
+        ((QuadMesh)_panel.Mesh).Size = PanelSize;
+        var shape = (BoxShape3D)_click.GetChild<CollisionShape3D>(0).Shape;
+        shape.Size = new Vector3(PanelSize.X, PanelSize.Y, 0.01f);
+    }
+
+    private static Vector2 MeasurePanel(Font font, string text)
+    {
+        var textSize = font.GetStringSize(text, HorizontalAlignment.Left, -1, FontSize) * PixelSize;
+        return new Vector2(textSize.X + (4 * Padding), (font.GetHeight(FontSize) * PixelSize) + (2 * Padding));
+    }
 }
