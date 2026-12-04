@@ -17,7 +17,28 @@ public sealed record BookcaseUnitSpec
     /// <summary>Side panel thickness; a unit's outer width = inner width + 2 × this.</summary>
     public double SidePanelMm { get; init; } = 25;
 
+    public double ShelfBoardMm { get; init; } = 20;
+    public double PlinthMm { get; init; } = 70;
+    public double TopBoardMm { get; init; } = 25;
+    public double BackPanelMm { get; init; } = 10;
+
+    /// <summary>How far book spines stand back from the shelf's front edge.</summary>
+    public double SpineInsetMm { get; init; } = 12;
+
     public double OuterWidthMm => InnerWidthMm + (2 * SidePanelMm);
+
+    public double OuterDepthMm => DepthMm + BackPanelMm;
+
+    /// <summary>Plinth + bottom board + shelves (clear height + board each, last board replaced by the top).</summary>
+    public double TotalHeightMm => PlinthMm + (ShelfCount * (ShelfClearHeightMm + ShelfBoardMm)) + TopBoardMm;
+
+    /// <summary>Height of the surface books stand on, for shelf 0 (top) … ShelfCount − 1 (bottom).</summary>
+    public double ShelfFloorMm(int shelf)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(shelf);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(shelf, ShelfCount);
+        return PlinthMm + ShelfBoardMm + ((ShelfCount - 1 - shelf) * (ShelfClearHeightMm + ShelfBoardMm));
+    }
 }
 
 /// <summary>Where one book stands: unit index within its genre, shelf (0 = top), left edge from the unit's inner left.</summary>
