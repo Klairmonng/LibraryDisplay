@@ -74,7 +74,31 @@ public partial class WallpaperSession : Node
         await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         _log.LogInformation("Wallpaper: Godot sees the window as {Size}, viewport {Viewport}",
             GetWindow().Size, GetViewport().GetVisibleRect().Size);
+        WarnAboutCompetitors(rect);
         return true;
+    }
+
+    private void WarnAboutCompetitors(RECT rect)
+    {
+        foreach (var (windowClass, processId) in _host.FindCompetitors(rect))
+        {
+            string app;
+            try
+            {
+                using var process = System.Diagnostics.Process.GetProcessById((int)processId);
+                app = process.ProcessName;
+            }
+            catch (ArgumentException)
+            {
+                app = $"process {processId}";
+            }
+
+            _log.LogWarning(
+                "Wallpaper: another app draws on this monitor's desktop ({App}, window {Class}) and will cover the library. "
+                + "Remove its wallpaper from this monitor (Wallpaper Engine: pick the monitor, Remove wallpaper) or quit it, "
+                + "or use Settings → Show as → Window",
+                app, windowClass);
+        }
     }
 
     /// <summary>Takes the window out of the desktop again (back to a normal top-level window).</summary>

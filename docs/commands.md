@@ -31,6 +31,9 @@ idle (no book pulled out, no trip, no drag, search closed).
 - Killed instead (debugger Stop, `Stop-Process`, crash)? The last frame stays behind the icons until you run
   `.\tools\restore-wallpaper.ps1` (or change the wallpaper).
 - Only one Display gets the Manager's live updates: close other running Displays first.
+- **Flashes, then vanishes?** Another wallpaper app (e.g. Wallpaper Engine) is drawing on that monitor; its
+  windows are composed above the library. The log names it ("another app draws on this monitor's desktop").
+  Remove its wallpaper from that monitor (Wallpaper Engine: select the monitor → Remove wallpaper) or quit it.
 - From the Godot editor: Project Settings → Run → Main Run Args `-- --demo --wallpaper` (Advanced Settings on).
 - Works with mixed scaling (e.g. a 4K main screen at 200 % and a 1080p one at 100 %): embedding and the mouse
   hook use physical pixels.
