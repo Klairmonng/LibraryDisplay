@@ -29,9 +29,11 @@ idle (no book pulled out, no trip, no drag, search closed).
   **Ctrl+Alt+F** (Settings → Find-a-book key) works from anywhere: it opens the search box on the Display's
   monitor with the keyboard in it; Esc closes it. Right-click puts a book back.
 - No title bar or taskbar button yet (tray icon is M5). **Quit with Ctrl+C in the console**, or switch
-  Settings → Show as to "Window" in the Manager; both put the normal wallpaper back.
-- Killed instead (debugger Stop, `Stop-Process`, crash)? The last frame stays behind the icons until you run
-  `.\tools\restore-wallpaper.ps1` (or change the wallpaper).
+  Settings → Show as to "Window" in the Manager.
+- Godot's `_console.exe` launcher kills the app outright on Ctrl+C (it runs Godot in a kill-on-close job), as do
+  debugger Stop, `Stop-Process` and crashes, so no cleanup runs inside the app. A hidden watchdog (started via
+  WMI, outside that job, when wallpaper mode begins) waits for the Display to exit and repaints the normal
+  wallpaper about a second later. If a frame is ever still stuck, run `.\tools\restore-wallpaper.ps1`.
 - Only one Display gets the Manager's live updates: close other running Displays first.
 - **Flashes, then vanishes?** Another wallpaper app (e.g. Wallpaper Engine) is drawing on that monitor; its
   windows are composed above the library. The log names it ("another app draws on this monitor's desktop").
