@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Godot;
 using LibraryDisplay.Core.Domain;
 using LibraryDisplay.Core.Interaction;
@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging;
 namespace LibraryDisplay.Game.Tools;
 
 /// <summary>
-/// A screenshot scenario (spec §9): which seeded library, mood and camera position to show.
+/// A screenshot scenario (spec В§9): which seeded library, mood and camera position to show.
 /// Names: idle, mood-&lt;midnight|dusk|forest|ember|slate&gt;, last, multi, empty, closeup, unit-&lt;n&gt;, genre-&lt;name&gt;,
 /// focus, focus-low, click-focus, drag-hold, drag, and M3: hover, pull-mid, inspect, inspect-turned, open,
 /// open-kindle, open-audio, search, travel, travel-arrive.
@@ -86,7 +86,7 @@ public partial class ScreenshotRunner : Node
             var image = GetViewport().GetTexture().GetImage();
             if (scenario.Name == "search" && scene.SearchBox.Visible)
             {
-                // The pop-up is its own native window: paste it where it sits on a 1920×1080 Display.
+                // The pop-up is its own native window: paste it where it sits on a 1920Г—1080 Display.
                 var popup = scene.SearchBox.GetTexture().GetImage();
                 popup.Convert(image.GetFormat());
                 image.BlitRect(popup, new Rect2I(Vector2I.Zero, popup.GetSize()), new Vector2I((OutputSize.X - popup.GetWidth()) / 2, 90));
@@ -169,7 +169,7 @@ public partial class ScreenshotRunner : Node
         {
             case "hover":
             {
-                var book = await ShowBookAsync(scene, "Под игото");
+                var book = await ShowBookAsync(scene, "РџРѕРґ РёРіРѕС‚Рѕ");
                 scene.PointerMove(scene.ScreenPointOf(book!));
                 await Wait(Timings.HoverSeconds + 0.1);
                 log.LogInformation("HOVER book {Id}: hovered={Hovered}", book!.Book.Id, scene.Hovered?.Book.Id);
@@ -178,7 +178,7 @@ public partial class ScreenshotRunner : Node
 
             case "pull-mid":
             {
-                var book = await ShowBookAsync(scene, "Под игото");
+                var book = await ShowBookAsync(scene, "РџРѕРґ РёРіРѕС‚Рѕ");
                 Click(scene, scene.ScreenPointOf(book!));
                 await Wait((Timings.TipSeconds + Timings.SlideSeconds) * 0.85);
                 log.LogInformation("PULL book {Id}: state={State}", book!.Book.Id, scene.Interaction.State);
@@ -187,7 +187,7 @@ public partial class ScreenshotRunner : Node
 
             case "inspect" or "inspect-turned" or "open":
             {
-                var book = await InspectAsync(scene, "Под игото", log);
+                var book = await InspectAsync(scene, "РџРѕРґ РёРіРѕС‚Рѕ", log);
                 if (book is not null && name == "inspect-turned")
                 {
                     var from = scene.ScreenPointOf(book, 0.5f);
@@ -210,7 +210,7 @@ public partial class ScreenshotRunner : Node
 
             case "open-kindle" or "open-audio":
             {
-                if (await InspectAsync(scene, name == "open-kindle" ? "Mistborn" : "Анна Каренина", log) is not null)
+                if (await InspectAsync(scene, name == "open-kindle" ? "Mistborn" : "РђРЅРЅР° РљР°СЂРµРЅРёРЅР°", log) is not null)
                 {
                     await OpenAsync(scene, log);
                 }
@@ -234,7 +234,7 @@ public partial class ScreenshotRunner : Node
                 scene.SearchBox.PickForTest(0);
                 if (name == "travel")
                 {
-                    await Wait(0.55);
+                    await Wait(0.15);
                     log.LogInformation("TRAVEL {Kind} from unit {From}: travelling={Travelling}", scene.Travel.Kind, from, scene.Travel.Travelling);
                 }
                 else

@@ -34,7 +34,7 @@ T0.1 scaffold ─┬─► M0 spikes (T0.2–T0.6) ─────────�
 | T1.4 | HtmlText, SummaryShortener, GenreSuggester | 0.5 | Latin + Cyrillic + HTML + long-sentence tests; EN/BG genre tests |
 | T1.5 | ColorSpaces, SpineColorExtractor, RainbowOrder | 0.5 | Synthetic RGBA buffers; deterministic |
 | T1.6 | BookGeometry, ShelfLayout, CarouselModel | 0.5 | Packing/overflow/unit growth tests |
-| T1.7 | TextFolding, Transliterator, LibrarySearch, TravelPlanner | 0.5 | `vazov`→Вазов, ranking, glide vs collapse by distance |
+| T1.7 | TextFolding, Transliterator, LibrarySearch, TravelPlanner | 0.5 | `vazov`→Вазов, ranking, glide vs rush by distance |
 | T1.8 | OpenLibraryProvider + recorded fixtures | 0.5 | Parsing tests against fixtures |
 | T1.9 | GoogleBooksProvider (hand-built fixtures until the user has a key), MetadataAggregator, rate gate + retry | 0.5 | Merge-by-ISBN tests; 429/403 mapping |
 | T1.10 | IPC contracts + PipeNames | 0.25 | Round-trip + size-limit tests |
@@ -65,7 +65,7 @@ T2.9–T2.12 built 2026-12-04 (commits feac9fa, 50d2fbe, 4387b87); second M2 che
 | T3.3 | Inspect drag rotation, InspectPanel, put back (button/click away/Esc) | 0.5 | Manual |
 | T3.4 | Open/close: hinge + PageRenderer summary page; Kindle screen swap; audiobook lid | 0.5 | Screenshots incl. Cyrillic summary |
 | T3.5 | SearchPopup (window mode, Ctrl+F and /), results list wired to LibrarySearch | 0.5 | Manual |
-| T3.6 | TravelDirector: glide + collapse + arrival auto pull-out | 0.5 | Screenshot mid-collapse; **user checkpoint** |
+| T3.6 | TravelDirector: glide + rush + arrival auto pull-out | 0.5 | Screenshot mid-rush; **user checkpoint** |
 
 ### M4 — Manager
 | ID | Task | Est | Verify |

@@ -635,10 +635,10 @@ public partial class LibraryScene : Node3D, IBookShelfHost
         }
     }
 
-    /// <summary>Glide or collapse to the target; a book then glows and is pulled out, a genre's sign glows.</summary>
+    /// <summary>Glide or rush to the target; a book then glows and is pulled out, a genre's sign glows.</summary>
     private async Task TravelAsync(int target, BookNode? book, long genreId)
     {
-        await _travel.RunAsync(target, _carousel, Rig, UnitBoundNodes());
+        await _travel.RunAsync(target, _carousel, Rig);
         if (book is not null)
         {
             if (!Rig.Focused)
@@ -666,23 +666,6 @@ public partial class LibraryScene : Node3D, IBookShelfHost
 
     private async Task Wait(double seconds) =>
         await ToSignal(GetTree().CreateTimer(seconds), SceneTreeTimer.SignalName.Timeout);
-
-    /// <summary>Everything that belongs to a carousel unit, so a collapse trip can squeeze the units in between.</summary>
-    private List<UnitBound> UnitBoundNodes()
-    {
-        var nodes = new List<UnitBound>();
-        nodes.AddRange(_bookcaseRoot.GetChildren().OfType<BookcaseNode>().Select(c => new UnitBound(c, c.UnitIndex, c.UnitIndex)));
-        nodes.AddRange(_books.Select(b => new UnitBound(b, b.UnitIndex, b.UnitIndex)));
-        foreach (var decoration in _decorationRoot.GetChildren().OfType<Node3D>().Where(d => d.HasMeta("unit")))
-        {
-            var unit = decoration.GetMeta("unit").AsInt32();
-            nodes.Add(new UnitBound(decoration, unit, unit));
-        }
-
-        nodes.AddRange(_signRoot.GetChildren().OfType<GenreSign>()
-            .Select(s => new UnitBound(s, s.GetMeta("firstUnit").AsInt32(), s.GetMeta("lastUnit").AsInt32())));
-        return nodes;
-    }
 
     // ── Picking (screen → shelf) ────────────────────────────────────────────────────────────────────────────
 
@@ -1052,8 +1035,6 @@ public partial class LibraryScene : Node3D, IBookShelfHost
             var last = first + section.UnitCount - 1;
             var x = SceneUnits.M((_carousel.CenterOf(first) + _carousel.CenterOf(last)) / 2);
             var sign = new GenreSign { Position = new Vector3(x, SceneUnits.M(_spec.TotalHeightMm), -0.05f) };
-            sign.SetMeta("firstUnit", first);
-            sign.SetMeta("lastUnit", last);
             _signRoot.AddChild(sign);
             sign.Setup(section.Genre, _fonts.SerifBold, _materials, () => Rig.GoTo(first, animate: true));
         }
@@ -1100,7 +1081,6 @@ public partial class LibraryScene : Node3D, IBookShelfHost
                         -SceneUnits.M(depthMm)),
                     Rotation = new Vector3(0, YawOf(decoration), 0),
                 };
-                node.SetMeta("unit", firstUnit + decoration.UnitIndex);
                 if (model.LightAt is { } bulb)
                 {
                     // A short downlight: a warm pool on its own shelf without shining through the boards (no shadows).

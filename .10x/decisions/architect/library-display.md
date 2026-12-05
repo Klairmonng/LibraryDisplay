@@ -43,7 +43,7 @@
 4. **Click → inspect → open:** `SceneInput` (Godot input or forwarded) → raycast → `InteractionController` drives
    Tweens on `BookNode` (pull out, turn, hinge) → `PageRenderer` renders summary to a texture on demand.
 5. **Search → travel:** `SearchPopup` → `LibrarySearch.Query` → pick → `TravelPlanner.Plan(current, target)` →
-   `TravelDirector` executes glide or collapse, then hands to `InteractionController` (auto pull-out).
+   `TravelDirector` executes glide or rush (camera only; bookcases keep their size), then hands to `InteractionController` (auto pull-out).
 
 ## 3. Threading model
 - **Godot main thread** owns all nodes. Background work (HTTP, DB, image decode) runs on the thread pool and returns

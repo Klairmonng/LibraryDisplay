@@ -185,8 +185,8 @@ public sealed class TravelPlannerTests
     [InlineData(4, 4, TravelKind.None, 0.0)]
     [InlineData(4, 5, TravelKind.Glide, 0.55)]
     [InlineData(4, 2, TravelKind.Glide, 0.70)]
-    [InlineData(4, 7, TravelKind.Collapse, 1.35)]
-    [InlineData(0, 9, TravelKind.Collapse, 1.35)]
+    [InlineData(4, 7, TravelKind.Rush, 1.0)]
+    [InlineData(0, 9, TravelKind.Rush, 1.0)]
     public void Plan_Distance_PicksKindAndDuration(int from, int to, TravelKind kind, double seconds)
     {
         var plan = TravelPlanner.Plan(from, to, Carousel());
@@ -209,95 +209,46 @@ public sealed class TravelPlannerTests
         Assert.Equal(9, TravelPlanner.Plan(0, 50, Carousel()).ToUnit);
     }
 
-    [Fact]
-    public void Sample_Glide_StartsAtFromEndsAtTargetNoScaling()
+    [Theory]
+    [InlineData(1, 3)]
+    [InlineData(0, 8)]
+    [InlineData(9, 1)]
+    public void Sample_AnyTrip_StartsAtFromEndsAtTarget(int from, int to)
     {
         var c = Carousel();
-        var plan = TravelPlanner.Plan(1, 3, c);
+        var plan = TravelPlanner.Plan(from, to, c);
 
-        var start = plan.Sample(0);
-        var end = plan.Sample(1);
-
-        Assert.Equal(c.CenterOf(1), start.CameraXMm, 6);
-        Assert.Equal(c.CenterOf(3), end.CameraXMm, 6);
-        Assert.All(plan.Sample(0.5).UnitScales, s => Assert.Equal(1.0, s));
+        Assert.Equal(c.CenterOf(from), plan.Sample(0).CameraXMm, 6);
+        Assert.Equal(c.CenterOf(to), plan.Sample(1).CameraXMm, 6);
     }
 
     [Fact]
-    public void Sample_Collapse_InBetweenUnitsBecomeSliversMidTrip()
-    {
-        var plan = TravelPlanner.Plan(0, 8, Carousel());
-
-        var mid = plan.Sample(0.4 / 1.35); // after the wave, while whooshing
-
-        Assert.Equal(1.0, mid.UnitScales[0]);
-        Assert.Equal(1.0, mid.UnitScales[8]);
-        Assert.Equal(1.0, mid.UnitScales[9]);
-        for (var i = 1; i < 8; i++)
-        {
-            Assert.Equal(TravelPlanner.SliverScale, mid.UnitScales[i], 6);
-        }
-    }
-
-    [Fact]
-    public void Sample_Collapse_WaveStartsNearCurrentUnit()
-    {
-        var plan = TravelPlanner.Plan(0, 8, Carousel());
-
-        var early = plan.Sample(0.12 / 1.35);
-
-        Assert.True(early.UnitScales[1] < early.UnitScales[7], "units near the start shrink first");
-    }
-
-    [Fact]
-    public void Sample_Collapse_CameraStaysPutDuringWaveThenArrives()
+    public void Sample_Rush_StartsSlowAndEndsSlow()
     {
         var c = Carousel();
         var plan = TravelPlanner.Plan(0, 8, c);
+        var total = c.CenterOf(8) - c.CenterOf(0);
 
-        Assert.Equal(c.CenterOf(0), plan.Sample(0.2 / 1.35).CameraXMm, 6);
-        var end = plan.Sample(1);
-        Assert.Equal(c.CenterOf(8), end.CameraXMm, 6);
-        Assert.All(end.UnitScales, s => Assert.Equal(1.0, s, 6));
+        Assert.True(plan.Sample(0.1).CameraXMm - c.CenterOf(0) < total * 0.05, "eases in");
+        Assert.Equal(c.CenterOf(0) + (total / 2), plan.Sample(0.5).CameraXMm, 6);
+        Assert.True(c.CenterOf(8) - plan.Sample(0.9).CameraXMm < total * 0.05, "eases out");
     }
 
-    [Fact]
-    public void Sample_Collapse_TargetStaysCentredWhileSliversSpringBack()
+    [Theory]
+    [InlineData(0, 9)]
+    [InlineData(9, 0)]
+    [InlineData(2, 3)]
+    public void Sample_Progress_NeverGoesBackwards(int from, int to)
     {
-        var plan = TravelPlanner.Plan(0, 8, Carousel());
+        var plan = TravelPlanner.Plan(from, to, Carousel());
+        var direction = Math.Sign(to - from);
+        var previous = plan.Sample(0).CameraXMm;
 
-        foreach (var seconds in new[] { 1.0, 1.1, 1.2, 1.3 })
+        for (var i = 1; i <= 100; i++)
         {
-            var frame = plan.Sample(seconds / 1.35);
-            Assert.Equal(plan.CenterOf(8, frame.UnitScales), frame.CameraXMm, 6);
-        }
-    }
-
-    [Fact]
-    public void Sample_Collapse_LeftwardTripWorks()
-    {
-        var c = Carousel();
-        var plan = TravelPlanner.Plan(9, 1, c);
-
-        var mid = plan.Sample(0.5);
-
-        Assert.Equal(TravelPlanner.SliverScale, mid.UnitScales[5], 6);
-        Assert.Equal(c.CenterOf(1), plan.Sample(1).CameraXMm, 6);
-    }
-
-    [Fact]
-    public void Sample_NormalisedProgress_NeverGoesBackwards()
-    {
-        var plan = TravelPlanner.Plan(0, 9, Carousel());
-        var previous = double.MinValue;
-
-        for (var i = 0; i <= 100; i++)
-        {
-            var frame = plan.Sample(i / 100.0);
-            var from = plan.CenterOf(0, frame.UnitScales);
-            var progress = (frame.CameraXMm - from) / (plan.CenterOf(9, frame.UnitScales) - from);
-            Assert.True(progress >= previous - 1e-6, $"step {i}");
-            previous = progress;
+            var x = plan.Sample(i / 100.0).CameraXMm;
+            Assert.True((x - previous) * direction >= -1e-6, $"step {i}");
+            previous = x;
         }
     }
 }
