@@ -1,7 +1,6 @@
 # Todo
 ## Now
 - M4 user checkpoint: add real EN + BG books in the Manager (`--manager`), edit/change cover/delete, change settings; Display must follow live (also in `--wallpaper`); apply feedback in `game/scripts/Manager/*`
-- Merge PR #4 (`feature/m4-manager` → `dev`) once approved
 ## Next
 - M5 remaining: tray icon (quit, Find a book…, Manager), see-through background, pause on full-screen/lock/battery, startup registration, backups on start
 - Optional: draw above Wallpaper Engine on the same monitor (layered window) if the user wants both
@@ -16,6 +15,7 @@
 - User: OK to download Sofia Sans + PT Serif (SIL OFL) into `game/assets/fonts/`
 - User's free Google Books API key (Settings page field; Open Library only until then)
 ## Done (last session)
+- PR #4 merged into `dev`; session notes in PR #5
 - T4.1–T4.7: Manager window (search, format & cover, confirm, manual entry, library list, genres, settings), Core `Editing/*`, pipe server + `DisplayLink` live reload, monitor placement; 557 tests; Manager screenshot scenarios
 - Docs: README (Google Books key) + `docs/setup.md`, `docs/google-books-key.md`, `docs/commands.md`
 - Early M5: wallpaper mode (`--wallpaper` / Settings → Show as), mixed-DPI fix, Wallpaper Engine warning, global Ctrl+Alt+F hotkey, wallpaper restore watchdog; 577 tests
