@@ -1,5 +1,6 @@
 using LibraryDisplay.Core.Domain;
 using LibraryDisplay.Core.Metadata;
+using LibraryDisplay.Core.Search;
 
 namespace LibraryDisplay.Core.Editing;
 
@@ -27,6 +28,20 @@ public sealed record CoverChoice(EditionInfo Edition, string CoverUrl, string? T
     }
 }
 
+/// <summary>What the owner most likely holds: the work's title as shown in the results, in this language.</summary>
+public sealed record CoverPreference(string? Title, string? Language)
+{
+    /// <summary>Bulgarian for Cyrillic titles, otherwise English when the work has it, otherwise its first language.</summary>
+    public static CoverPreference For(WorkSummary work)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        var language = Transliterator.ContainsCyrillic(work.Title) ? "bg"
+            : work.Languages.Count == 0 || work.Languages.Contains("en") ? "en"
+            : work.Languages[0];
+        return new CoverPreference(work.Title, language);
+    }
+}
+
 /// <param name="Items">Covers to offer, best first.</param>
 /// <param name="ShowingAllCovers">True when no edition of the wanted format had a cover, so every cover of the work is offered.</param>
 public sealed record CoverChoices(IReadOnlyList<CoverChoice> Items, bool ShowingAllCovers)
@@ -35,12 +50,22 @@ public sealed record CoverChoices(IReadOnlyList<CoverChoice> Items, bool Showing
     /// Covers for the format the owner has (spec §4.1 step 4, §4.3): editions of that format first, then editions of
     /// unknown format; if none of those has a cover, every cover of the work. Kindle/eBook editions are rarely listed,
     /// so for e-books the work's other covers always follow the e-book ones. Same image twice is shown once;
-    /// <paramref name="pinned"/> (the ISBN the owner typed) comes first.
+    /// <paramref name="pinned"/> (the ISBN the owner typed) comes first. Inside each group, editions with the work's own
+    /// title and the preferred language come first (so "O Hobbit" and "Der Hobbit" follow "The Hobbit").
     /// </summary>
-    public static CoverChoices For(IReadOnlyList<EditionInfo> editions, BookFormat wanted, EditionInfo? pinned = null)
+    public static CoverChoices For(IReadOnlyList<EditionInfo> editions, BookFormat wanted, EditionInfo? pinned = null, CoverPreference? prefer = null)
     {
         ArgumentNullException.ThrowIfNull(editions);
         var withCovers = editions.Where(e => !string.IsNullOrWhiteSpace(e.CoverUrl)).ToList();
+        if (prefer is not null)
+        {
+            var title = TextFolding.FoldWords(prefer.Title);
+            withCovers = withCovers
+                .OrderBy(e => (title.Length > 0 && TextFolding.FoldWords(e.Title) == title ? 0 : 2)
+                    + (prefer.Language is not null && e.Language == prefer.Language ? 0 : 1))
+                .ToList(); // stable: catalogue order kept within a rank
+        }
+
         var matching = FormatNormalizer.ForFormat(withCovers, e => e.PhysicalFormat, wanted).ToList();
         var showingAll = false;
         if (wanted == BookFormat.Ebook)

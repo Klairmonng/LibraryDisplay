@@ -61,6 +61,15 @@ public sealed class IpcCodecTests
     }
 
     [Fact]
+    public void RoundTrip_GenresChanged_Decoded()
+    {
+        var line = IpcCodec.Encode(new GenresChangedMessage());
+
+        Assert.Equal("{\"type\":\"genres-changed\"}\n", Encoding.UTF8.GetString(line));
+        Assert.Equal(new GenresChangedMessage(), IpcCodec.Decode(line.AsSpan(0, line.Length - 1)));
+    }
+
+    [Fact]
     public void Encode_SettingsChanged_MatchesSpecWireFormat()
     {
         Assert.Equal("{\"type\":\"settings-changed\"}\n", Encoding.UTF8.GetString(IpcCodec.Encode(new SettingsChangedMessage())));

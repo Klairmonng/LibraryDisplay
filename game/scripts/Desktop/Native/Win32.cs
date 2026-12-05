@@ -24,6 +24,16 @@ public struct RECT
 }
 
 [StructLayout(LayoutKind.Sequential)]
+public unsafe struct MONITORINFOEXW
+{
+    public uint Size;
+    public RECT Monitor;
+    public RECT Work;
+    public uint Flags;
+    public fixed char Device[32];
+}
+
+[StructLayout(LayoutKind.Sequential)]
 public struct MSLLHOOKSTRUCT
 {
     public POINT Pt;
@@ -151,6 +161,16 @@ internal static unsafe partial class User32
     [LibraryImport(Dll, EntryPoint = "SystemParametersInfoW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool SystemParametersInfo(uint action, uint param, char* value, uint winIni);
+
+    public const uint MONITORINFOF_PRIMARY = 0x1;
+
+    [LibraryImport(Dll)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool EnumDisplayMonitors(nint hdc, nint clip, delegate* unmanaged<nint, nint, RECT*, nint, int> callback, nint data);
+
+    [LibraryImport(Dll, EntryPoint = "GetMonitorInfoW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetMonitorInfo(nint monitor, MONITORINFOEXW* info);
 
     [LibraryImport(Dll, EntryPoint = "keybd_event")]
     public static partial void KeybdEvent(byte vk, byte scan, uint flags, nuint extraInfo);

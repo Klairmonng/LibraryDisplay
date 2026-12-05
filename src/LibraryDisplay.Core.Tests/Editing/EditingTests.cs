@@ -284,6 +284,31 @@ public sealed class CoverChoicesTests
         Assert.False(choices.ShowingAllCovers);
     }
 
+    [Fact]
+    public void For_Preference_OwnTitleAndLanguageFirst()
+    {
+        IReadOnlyList<EditionInfo> editions =
+        [
+            EditingData.Edition("pt", "Hardcover", "https://c/1-L.jpg") with { Title = "O Hobbit", Language = "pt" },
+            EditingData.Edition("de", "Hardcover", "https://c/2-L.jpg") with { Title = "Der Hobbit", Language = "de" },
+            EditingData.Edition("en-us", "Hardcover", "https://c/3-L.jpg") with { Language = "en" },
+            EditingData.Edition("en-untitled-lang", "Hardcover", "https://c/4-L.jpg"),
+        ];
+
+        var choices = CoverChoices.For(editions, BookFormat.Hardcover, prefer: new CoverPreference("the hobbit", "en"));
+
+        Assert.Equal(["en-us", "en-untitled-lang", "pt", "de"], choices.Items.Select(c => c.Edition.EditionRef));
+    }
+
+    [Fact]
+    public void CoverPreference_CyrillicTitle_Bulgarian()
+    {
+        var work = new WorkSummary { Source = BookSource.OpenLibrary, WorkRef = "W", Title = "Под игото", Languages = ["it", "bg", "en"] };
+
+        Assert.Equal(new CoverPreference("Под игото", "bg"), CoverPreference.For(work));
+        Assert.Equal("de", CoverPreference.For(work with { Title = "Der Hobbit", Languages = ["de"] }).Language);
+    }
+
     [Theory]
     [InlineData("May 2003", "2003")]
     [InlineData("2003-05-01", "2003")]

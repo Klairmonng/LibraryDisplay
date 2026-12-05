@@ -2,6 +2,8 @@ using Godot;
 using LibraryDisplay.Core.Domain;
 using LibraryDisplay.Core.Infrastructure;
 using LibraryDisplay.Core.Storage;
+using LibraryDisplay.Game.Desktop;
+using LibraryDisplay.Game.Manager;
 using LibraryDisplay.Game.Scene;
 using LibraryDisplay.Game.Tools;
 using Microsoft.Extensions.Logging;
@@ -37,8 +39,13 @@ public partial class Bootstrap : Node
             switch (arguments.Mode)
             {
                 case AppMode.Manager:
+                    StartManager();
+                    return;
+                case AppMode.Screenshot when ManagerScreenshotRunner.IsManagerScenario(arguments.Scenario):
+                    await StartManagerScreenshotAsync(arguments);
+                    return;
                 case AppMode.Search:
-                    _log.LogWarning("{Mode} arrives in a later milestone (M4/M3); nothing to show yet.", arguments.Mode);
+                    _log.LogWarning("{Mode} arrives in a later milestone (M5); nothing to show yet.", arguments.Mode);
                     OS.Alert($"The {arguments.Mode} window is not built yet.", "Library Display");
                     GetTree().Quit();
                     return;
@@ -64,6 +71,11 @@ public partial class Bootstrap : Node
     {
         if (what == NotificationWMCloseRequest || what == NotificationPredelete)
         {
+            if (AppServices.Arguments.Mode == AppMode.Manager)
+            {
+                ManagerInstance.Release();
+            }
+
             AppServices.Shutdown();
         }
     }
@@ -98,6 +110,53 @@ public partial class Bootstrap : Node
         var runner = new ScreenshotRunner { Name = "ScreenshotRunner" };
         AddChild(runner);
         var exitCode = await runner.RunAsync(scene, scenario, arguments.OutPath);
+        GetTree().Quit(exitCode);
+    }
+
+    /// <summary>The Manager window (spec §2.1): one per user; a second launch focuses the first.</summary>
+    private void StartManager()
+    {
+        if (!ManagerInstance.TryAcquire())
+        {
+            _log?.LogInformation("Manager already running; focusing it: {Found}", ManagerInstance.FocusExisting());
+            GetTree().Quit();
+            return;
+        }
+
+        AppServices.OpenLibrary();
+        var window = GetWindow();
+        window.Title = ManagerInstance.WindowTitle;
+        window.Borderless = false;
+        window.MinSize = new Vector2I(1100, 700);
+        var screen = DisplayServer.GetPrimaryScreen();
+        var usable = DisplayServer.ScreenGetUsableRect(screen);
+        window.Size = new Vector2I(Math.Min(1440, usable.Size.X - 40), Math.Min(920, usable.Size.Y - 40));
+        window.Position = usable.Position + ((usable.Size - window.Size) / 2);
+        Engine.MaxFps = 60;
+
+        var root = new ManagerRoot();
+        AddChild(root);
+        root.Setup(offline: false);
+        _log?.LogInformation("Manager ready: {Books} books, catalogue {Catalogue}", root.Context.Editor.Books.GetAll().Count,
+            root.Context.Catalogue.HasGoogle ? "Open Library + Google Books" : "Open Library");
+    }
+
+    private async Task StartManagerScreenshotAsync(AppArguments arguments)
+    {
+        AppServices.OpenLibrary();
+        var window = GetWindow();
+        window.ContentScaleMode = Window.ContentScaleModeEnum.Viewport;
+        window.ContentScaleAspect = Window.ContentScaleAspectEnum.Ignore;
+        window.ContentScaleSize = ManagerScreenshotRunner.OutputSize;
+        window.Size = ManagerScreenshotRunner.OutputSize / 2;
+        window.Title = "Library Display — Manager screenshot";
+
+        var root = new ManagerRoot();
+        AddChild(root);
+        root.Setup(offline: true);
+        var runner = new ManagerScreenshotRunner { Name = "ManagerScreenshotRunner" };
+        AddChild(runner);
+        var exitCode = await runner.RunAsync(root, arguments.Scenario, arguments.OutPath);
         GetTree().Quit(exitCode);
     }
 
