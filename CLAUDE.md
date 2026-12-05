@@ -11,7 +11,7 @@ Windows desktop app showing the user's owned books as a cozy 3D library (genre b
 
 ## Commands
 - Build/test Core: `dotnet build`, `dotnet test` (SDK 10.0.404 via global.json; MTP runner).
-- Run Display: `<godot console exe> --path game -- --demo --windowed`. Review shots: `.\tools\screenshots.ps1 [scenario…]` → `screenshots\contact-sheet.png` (scenarios: idle, closeup, focus, focus-low, click-focus, drag-hold, drag, multi, last, empty, glide, click-sign, mood-*).
+- Run Display: `<godot console exe> --path game -- --demo --windowed`. Review shots: `.\tools\screenshots.ps1 [scenario…]` → `screenshots\contact-sheet.png` (scenarios: idle, closeup, focus, focus-low, click-focus, drag-hold, drag, multi, last, empty, glide, click-sign, mood-*, hover, pull-mid, inspect, inspect-turned, open, open-kindle, open-audio, search, travel, travel-arrive).
 - Live API smoke tests (explicit only): `dotnet test --project src/LibraryDisplay.Core.Tests -- --explicit only`.
 - Godot C# build: `dotnet build game/LibraryDisplay.csproj` (the headless `--build-solutions --quit` hung once). Exe: `$LOCALAPPDATA/Microsoft/WinGet/Packages/GodotEngine.GodotEngine.Mono_Microsoft.Winget.Source_8wekyb3d8bbwe/Godot_v4.7.2-stable_mono_win64/Godot_v4.7.2-stable_mono_win64_console.exe`.
 - Commits: `git -c user.name=klairmonng -c user.email=<user email> commit ...` (no global git identity). Conventional Commits.

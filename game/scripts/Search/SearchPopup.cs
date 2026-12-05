@@ -12,16 +12,21 @@ namespace LibraryDisplay.Game.Search;
 /// </summary>
 public partial class SearchPopup : Window
 {
-    private const int PopupWidth = 640;
-    private const int EditHeight = 58;
-    private const int RowHeight = 54;
+    private const int PopupWidth = 720;
+    private const int EditHeight = 62;
+    private const int RowHeight = 58;
+    private const int RowGap = 4;
 
     private Func<string, IReadOnlyList<SearchResult>> _query = null!;
     private IReadOnlyList<SearchResult> _results = [];
     private LineEdit _edit = null!;
-    private ItemList _list = null!;
+    private VBoxContainer _list = null!;
     private Label _empty = null!;
     private StyleBoxFlat _frame = null!;
+    private StyleBoxFlat _selectedRow = new() { BgColor = new Color("#8FB8FF", 0.22f) };
+    private readonly StyleBoxEmpty _plainRow = new();
+    private FontLibrary _fonts = null!;
+    private int _selected = -1;
     private bool _closing;
 
     /// <summary>Raised with the picked result after the pop-up has closed.</summary>
@@ -36,12 +41,12 @@ public partial class SearchPopup : Window
     {
         ArgumentNullException.ThrowIfNull(fonts);
         _query = query;
+        _fonts = fonts;
         Name = "SearchPopup";
         Title = "Find a book";
         Borderless = true;
-        AlwaysOnTop = true;
         Unresizable = true;
-        Transient = true;
+        Transient = true; // owned by the Display window: above it, no taskbar button (cannot also be "on top")
         Exclusive = false;
         Visible = false;
         Size = new Vector2I(PopupWidth, EditHeight + 16);
@@ -75,7 +80,7 @@ public partial class SearchPopup : Window
             CaretBlink = true,
         };
         _edit.AddThemeFontOverride("font", fonts.Sans);
-        _edit.AddThemeFontSizeOverride("font_size", 26);
+        _edit.AddThemeFontSizeOverride("font_size", 28);
         _edit.AddThemeColorOverride("font_color", new Color("#F3E9D6"));
         _edit.AddThemeColorOverride("font_placeholder_color", new Color("#F3E9D6", 0.4f));
         var editStyle = new StyleBoxFlat { BgColor = new Color("#22242B"), ContentMarginLeft = 12, ContentMarginRight = 12 };
@@ -87,30 +92,9 @@ public partial class SearchPopup : Window
         _edit.GuiInput += OnEditInput;
         column.AddChild(_edit);
 
-        _list = new ItemList
-        {
-            Name = "Results",
-            MaxTextLines = 2,
-            AutoHeight = true,
-            FixedIconSize = new Vector2I(12, 40),
-            FocusMode = Control.FocusModeEnum.None,
-            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
-            Visible = false,
-        };
-        _list.AddThemeFontOverride("font", fonts.Sans);
-        _list.AddThemeFontSizeOverride("font_size", 19);
-        _list.AddThemeColorOverride("font_color", new Color("#E9E1D2"));
-        _list.AddThemeColorOverride("font_selected_color", Colors.White);
-        _list.AddThemeConstantOverride("v_separation", 6);
-        _list.AddThemeConstantOverride("icon_margin", 12);
-        _list.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
-        _list.ItemClicked += (index, _, button) =>
-        {
-            if (button == (long)MouseButton.Left)
-            {
-                Pick((int)index);
-            }
-        };
+        _selectedRow.SetCornerRadiusAll(6);
+        _list = new VBoxContainer { Name = "Results", Visible = false };
+        _list.AddThemeConstantOverride("separation", RowGap);
         column.AddChild(_list);
 
         _empty = new Label { Text = "Nothing found", Visible = false, HorizontalAlignment = HorizontalAlignment.Center };
@@ -126,11 +110,7 @@ public partial class SearchPopup : Window
     public void SetAccent(Color accent)
     {
         _frame.BorderColor = accent;
-        var selected = new StyleBoxFlat { BgColor = new Color(accent, 0.22f) };
-        selected.SetCornerRadiusAll(6);
-        _list.AddThemeStyleboxOverride("selected", selected);
-        _list.AddThemeStyleboxOverride("selected_focus", selected);
-        _list.AddThemeStyleboxOverride("hovered", new StyleBoxFlat { BgColor = new Color(accent, 0.1f) });
+        _selectedRow.BgColor = new Color(accent, 0.22f);
     }
 
     /// <summary>Opens at the top-centre of <paramref name="area"/> (the Display's monitor or window, screen pixels).</summary>
@@ -196,50 +176,108 @@ public partial class SearchPopup : Window
     private void Search(string text)
     {
         _results = _query(text);
-        _list.Clear();
-        foreach (var result in _results)
+        foreach (var row in _list.GetChildren())
         {
-            var chip = result.Book is { } book ? book.SpineColor.ToColor() : new Color("#D8C9AC");
-            var line1 = result.Book?.Title ?? result.Genre.Name;
-            var line2 = result.Book is { } b
-                ? (string.IsNullOrWhiteSpace(b.Authors) ? result.Genre.Name : $"{b.Authors.Replace("; ", ", ", StringComparison.Ordinal)}  ·  {result.Genre.Name}")
-                : "Genre";
-            var index = _list.AddItem($"{line1}\n{line2}", Chip(chip));
-            _list.SetItemTooltipEnabled(index, false);
+            _list.RemoveChild(row);
+            row.QueueFree();
         }
 
-        if (_results.Count > 0)
+        for (var i = 0; i < _results.Count; i++)
         {
-            _list.Select(0);
+            _list.AddChild(Row(_results[i], i));
         }
 
+        Select(_results.Count > 0 ? 0 : -1);
         var hasText = !string.IsNullOrWhiteSpace(text);
         _list.Visible = _results.Count > 0;
         _empty.Visible = hasText && _results.Count == 0;
-        var height = EditHeight + 16 + (_results.Count > 0 ? (_results.Count * RowHeight) + 8 : 0) + (_empty.Visible ? 34 : 0);
+        var height = EditHeight + 16 + (_results.Count > 0 ? (_results.Count * (RowHeight + RowGap)) + 6 : 0) + (_empty.Visible ? 34 : 0);
         Size = new Vector2I(PopupWidth, height);
+    }
+
+    /// <summary>One result: spine-colour chip, title on the first line, author · genre (or "Genre") on the second.</summary>
+    private PanelContainer Row(SearchResult result, int index)
+    {
+        var book = result.Book;
+        var language = book?.Language ?? string.Empty;
+        var row = new PanelContainer { Name = $"Row{index}", CustomMinimumSize = new Vector2(0, RowHeight), MouseFilter = Control.MouseFilterEnum.Stop };
+        row.AddThemeStyleboxOverride("panel", _plainRow);
+        row.GuiInput += e =>
+        {
+            if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
+            {
+                Pick(index);
+            }
+            else if (e is InputEventMouseMotion)
+            {
+                Select(index);
+            }
+        };
+
+        var line = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        line.AddThemeConstantOverride("separation", 12);
+        row.AddChild(line);
+        line.AddChild(new ColorRect
+        {
+            Color = book?.SpineColor.ToColor() ?? new Color("#D8C9AC"),
+            CustomMinimumSize = new Vector2(12, RowHeight - 14),
+            SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        });
+
+        var text = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, Alignment = BoxContainer.AlignmentMode.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
+        text.AddThemeConstantOverride("separation", 0);
+        line.AddChild(text);
+        var authors = book is null ? string.Empty : book.Authors.Replace("; ", ", ", StringComparison.Ordinal);
+        text.AddChild(Text(book?.Title ?? result.Genre.Name, _fonts.SansBold, 21, new Color("#F3E9D6"), language));
+        text.AddChild(Text(
+            book is null ? "Genre" : authors.Length > 0 ? $"{authors}  ·  {result.Genre.Name}" : result.Genre.Name,
+            _fonts.Sans,
+            16,
+            new Color("#F3E9D6", 0.62f),
+            language));
+        return row;
+    }
+
+    private static Label Text(string text, Font font, int size, Color color, string language)
+    {
+        var label = new Label
+        {
+            Text = text,
+            Language = language,
+            TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
+            ClipText = true,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        };
+        label.AddThemeFontOverride("font", font);
+        label.AddThemeFontSizeOverride("font_size", size);
+        label.AddThemeColorOverride("font_color", color);
+        return label;
+    }
+
+    private void Select(int index)
+    {
+        _selected = index;
+        var rows = _list.GetChildren();
+        for (var i = 0; i < rows.Count; i++)
+        {
+            ((PanelContainer)rows[i]).AddThemeStyleboxOverride("panel", i == index ? _selectedRow : _plainRow);
+        }
     }
 
     private void Move(int delta)
     {
-        if (_results.Count == 0)
+        if (_results.Count > 0)
         {
-            return;
+            Select(Math.Clamp(_selected + delta, 0, _results.Count - 1));
         }
-
-        var selected = _list.GetSelectedItems();
-        var current = selected.Length > 0 ? selected[0] : -1;
-        var next = Math.Clamp(current + delta, 0, _results.Count - 1);
-        _list.Select(next);
-        _list.EnsureCurrentIsVisible();
     }
 
     private void PickSelected()
     {
-        var selected = _list.GetSelectedItems();
         if (_results.Count > 0)
         {
-            Pick(selected.Length > 0 ? selected[0] : 0);
+            Pick(Math.Max(0, _selected));
         }
     }
 
@@ -253,12 +291,5 @@ public partial class SearchPopup : Window
         var result = _results[index];
         Dismiss();
         Picked?.Invoke(result);
-    }
-
-    private static ImageTexture Chip(Color color)
-    {
-        var image = Image.CreateEmpty(12, 40, false, Image.Format.Rgba8);
-        image.Fill(color);
-        return ImageTexture.CreateFromImage(image);
     }
 }

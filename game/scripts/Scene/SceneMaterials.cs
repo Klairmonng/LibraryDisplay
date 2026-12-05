@@ -18,6 +18,14 @@ public sealed class SceneMaterials
         SignPaint = Lit(new Color("#D8C9AC"), 0.88f);
         SignPaint.AlbedoTexture = ClothNoise;
         Pages = Lit(new Color("#EDE3CC"), 0.92f);
+        Endpaper = new StandardMaterial3D
+        {
+            // Faces the key light head-on when a book is open; unshaded keeps it paper-toned instead of blown white.
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            AlbedoColor = new Color("#CBBD9E"),
+            AlbedoTexture = ClothNoise,
+            Uv1Scale = new Vector3(6, 6, 1),
+        };
         Device = Lit(new Color("#2A2B2F"), 0.38f);
         Device.Metallic = 0.1f;
         Screen = Lit(new Color("#C9C7BE"), 0.6f);
@@ -39,6 +47,9 @@ public sealed class SceneMaterials
     public StandardMaterial3D WoodDark { get; }
     public StandardMaterial3D SignPaint { get; }
     public StandardMaterial3D Pages { get; }
+
+    /// <summary>Inside of a front cover (seen only when a book is open, next to the unshaded summary page).</summary>
+    public StandardMaterial3D Endpaper { get; }
     public StandardMaterial3D Device { get; }
     public StandardMaterial3D Screen { get; }
     public StandardMaterial3D Plastic { get; }
@@ -65,16 +76,19 @@ public sealed class SceneMaterials
         return material;
     }
 
-    /// <summary>A summary page: matte paper (or e-ink) that stays readable under the dimmed, moody lights.</summary>
+    /// <summary>
+    /// A summary page: shown as rendered (unshaded) so the text keeps its contrast whatever the light; the slight
+    /// grey keeps the paper from glowing brighter than the rest of the book.
+    /// </summary>
     public static StandardMaterial3D Page(Texture2D texture)
     {
-        var material = Lit(Colors.White, 0.95f);
-        material.AlbedoTexture = texture;
-        material.EmissionEnabled = true;
-        material.EmissionTexture = texture;
-        material.Emission = Colors.White;
-        material.EmissionEnergyMultiplier = 0.35f;
-        return material;
+        return new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            AlbedoColor = new Color(0.9f, 0.9f, 0.9f),
+            AlbedoTexture = texture,
+            TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
+        };
     }
 
     public static StandardMaterial3D Lit(Color color, float roughness)

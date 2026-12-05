@@ -13,7 +13,7 @@ public partial class BookNode : Node3D
     /// <summary>How far the front cover swings open (spec §3.6: ~160°).</summary>
     public const float OpenAngleDegrees = 160f;
 
-    private const float GlowWidth = 0.0022f;
+    private const float GlowWidth = 0.003f;
 
     private StandardMaterial3D _spine = null!;
     private StandardMaterial3D _cloth = null!;
@@ -222,6 +222,7 @@ public partial class BookNode : Node3D
         BookRole.Cloth => _cloth,
         BookRole.Cover => _cover,
         BookRole.Pages => shared.Pages,
+        BookRole.Endpaper => shared.Endpaper,
         BookRole.Device => shared.Device,
         BookRole.Screen => _screenPage ?? (HasCoverTexture ? _cover : shared.Screen),
         BookRole.Plastic => shared.Plastic,

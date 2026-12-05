@@ -43,11 +43,11 @@ public partial class InteractionController : Node
     private const float SlideLift = 0.004f;
 
     /// <summary>Share of the view height a held (closed) book fills, and of the width an open spread may take.</summary>
-    private const float HeldHeightShare = 0.56f;
+    private const float HeldHeightShare = 0.5f;
     private const float OpenWidthShare = 0.8f;
 
     /// <summary>Scene dimming while a book is out (spec §3.6: "the rest of the scene dims slightly").</summary>
-    private const float DimAlpha = 0.42f;
+    private const float DimAlpha = 0.5f;
 
     private readonly InteractionMachine _machine = new();
     private IBookShelfHost _host = null!;
