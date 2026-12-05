@@ -13,8 +13,11 @@ public enum BookRole
     /// <summary>Spine colour with a faint weave: back cover, board edges.</summary>
     Cloth,
 
-    /// <summary>Cream page edges and endpapers.</summary>
+    /// <summary>Cream page edges.</summary>
     Pages,
+
+    /// <summary>Inside of the front cover.</summary>
+    Endpaper,
 
     /// <summary>Front cover image (u from the spine edge to the fore-edge).</summary>
     Cover,
@@ -56,9 +59,9 @@ public sealed class BookMeshFactory
             model = format switch
             {
                 BookFormat.Hardcover => Hardcover(h, w, t),
-                BookFormat.Paperback => SoftCover(h, w, t, coverMm: 0.4f, BookRole.Pages, BookRole.Pages),
-                BookFormat.MassMarket => SoftCover(h, w, t, coverMm: 0.35f, BookRole.Pages, BookRole.Pages),
-                BookFormat.Audiobook => SoftCover(h, w, t, coverMm: 1.4f, BookRole.Plastic, BookRole.Plastic),
+                BookFormat.Paperback => SoftCover(h, w, t, coverMm: 0.4f, BookRole.Pages, BookRole.Endpaper, BookRole.Pages),
+                BookFormat.MassMarket => SoftCover(h, w, t, coverMm: 0.35f, BookRole.Pages, BookRole.Endpaper, BookRole.Pages),
+                BookFormat.Audiobook => SoftCover(h, w, t, coverMm: 1.4f, BookRole.Plastic, BookRole.Plastic, BookRole.Device),
                 BookFormat.Ebook => EReader(h, w, t),
                 _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
             };
@@ -68,17 +71,20 @@ public sealed class BookMeshFactory
         return model;
     }
 
-    /// <summary>Paperback, mass market and the audiobook case: flush edges, flat spine, thin front cover/lid.</summary>
-    private static BookModel SoftCover(float h, float w, float t, float coverMm, BookRole edgeRole, BookRole innerRole)
+    /// <summary>
+    /// Paperback, mass market and the audiobook case: flush edges, flat spine, thin front cover/lid. The face under
+    /// the cover (<paramref name="trayRole"/>) shows when it opens: the first page, or the case's dark tray.
+    /// </summary>
+    private static BookModel SoftCover(float h, float w, float t, float coverMm, BookRole edgeRole, BookRole innerRole, BookRole trayRole)
     {
         var c = SceneUnits.M(coverMm);
-        const int spine = 0, cloth = 1, edges = 2;
+        const int spine = 0, cloth = 1, edges = 2, tray = 3;
         var body = new MeshBuilder { WorldUvScale = 1f };
         body.AddBox(new Vector3(-t / 2, 0, -w), new Vector3((t / 2) - c, h, 0), face => face switch
         {
             BoxFace.PosZ => (spine, UvMode.Unit),
             BoxFace.NegX => (cloth, UvMode.World),
-            BoxFace.PosX => (-1, UvMode.World), // hidden under the front cover
+            BoxFace.PosX => (tray, UvMode.World),
             _ => (edges, UvMode.World),
         });
 
@@ -95,7 +101,7 @@ public sealed class BookMeshFactory
         var frontEdgeRole = edgeRole == BookRole.Plastic ? BookRole.Plastic : BookRole.Cloth;
         return new BookModel(
             body.Build(),
-            [BookRole.Spine, BookRole.Cloth, edgeRole],
+            [BookRole.Spine, BookRole.Cloth, edgeRole, trayRole],
             front.Build(),
             [BookRole.Cover, frontEdgeRole, innerRole],
             new Vector3((t / 2) - c, 0, 0),
@@ -124,7 +130,7 @@ public sealed class BookMeshFactory
         body.AddBox(
             new Vector3((-t / 2) + board, overhang, -(w - overhang)),
             new Vector3((t / 2) - board, h - overhang, -spineDepth),
-            face => face is BoxFace.PosY or BoxFace.NegY or BoxFace.NegZ ? (pages, UvMode.World) : (-1, UvMode.World));
+            face => face is BoxFace.PosY or BoxFace.NegY or BoxFace.NegZ or BoxFace.PosX ? (pages, UvMode.World) : (-1, UvMode.World));
 
         // Rounded spine strip: z(x) = bulge × (1 − (2x/t)²), from x = −t/2 to +t/2, backed at z = −spineDepth.
         const int segments = 10;
@@ -169,7 +175,7 @@ public sealed class BookMeshFactory
             body.Build(),
             [BookRole.Spine, BookRole.Cloth, BookRole.Pages],
             front.Build(),
-            [BookRole.Cover, BookRole.Cloth, BookRole.Pages],
+            [BookRole.Cover, BookRole.Cloth, BookRole.Endpaper],
             new Vector3((t / 2) - board, 0, -spineDepth),
             new Vector3(t, h, w));
     }

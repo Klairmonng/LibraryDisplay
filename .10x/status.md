@@ -43,7 +43,7 @@
 | M0 Toolchain + spikes | T0.1 scaffold · T0.2 SQLite in Godot · T0.3 embed · T0.4 forward + pop-up · T0.5 see-through · T0.6 idle cost | **Done** — all pass (see-through 2D-UI caveat); verdicts in `decisions/sde/library-display.md` |
 | M1 Core | T1.1–T1.10 | **Done** — 390 tests green; branch `feature/m1-core`; log in `decisions/sde/library-display.md` |
 | M2 Static scene | T2.1–T2.8 | **Built** — branch `feature/m2-scene`, 12 screenshot scenarios; awaiting user checkpoint |
-| M3 Interaction | T3.1–T3.6 | Not started |
+| M3 Interaction | T3.1–T3.6 | **Built** 2026-12-05 — PR #3 (`feature/m3-interaction` → `dev`), 27 screenshot scenarios; awaiting user checkpoint |
 | M4 Manager | T4.1–T4.7 | Not started |
 | M5 Desktop | T5.1–T5.6 | Not started |
 | M6 Verify + package | T6.1–T6.4 | Not started |

@@ -9,7 +9,9 @@ $godot = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages\GodotEngine.Godo
 if (-not $Scenarios) {
     $Scenarios = 'idle', 'closeup', 'focus', 'focus-low', 'click-focus', 'drag-hold', 'drag',
                  'multi', 'last', 'empty', 'glide', 'click-sign',
-                 'mood-midnight', 'mood-dusk', 'mood-forest', 'mood-ember', 'mood-slate'
+                 'mood-midnight', 'mood-dusk', 'mood-forest', 'mood-ember', 'mood-slate',
+                 'hover', 'pull-mid', 'inspect', 'inspect-turned', 'open', 'open-kindle', 'open-audio',
+                 'search', 'travel', 'travel-arrive'
 }
 
 $out = Join-Path $root 'screenshots'
@@ -19,9 +21,11 @@ dotnet build (Join-Path $root 'game\LibraryDisplay.csproj') --nologo -v q | Out-
 $failed = @()
 foreach ($scenario in $Scenarios) {
     $png = Join-Path $out "$scenario.png"
+    $ErrorActionPreference = 'Continue' # Godot writes errors to stderr; report them, do not stop
     & $godot --path (Join-Path $root 'game') -- --screenshot $scenario --out $png 2>&1 |
-        Select-String 'SCREENSHOT|CLICK|DRAG|DROP|ERR|WRN|Exception' | ForEach-Object { $_.Line }
+        Select-String 'SCREENSHOT|CLICK|DRAG|DROP|HOVER|PULL|INSPECT|OPEN|SEARCH|TRAVEL|ERR|WRN|Exception' | ForEach-Object { $_.Line }
     if ($LASTEXITCODE -ne 0) { $failed += $scenario }
+    $ErrorActionPreference = 'Stop'
 }
 
 # Contact sheet: two columns of 640x360 thumbnails.

@@ -1,6 +1,7 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Godot;
 using LibraryDisplay.Core.Domain;
+using LibraryDisplay.Core.Interaction;
 using LibraryDisplay.Core.Storage;
 using LibraryDisplay.Game.App;
 using LibraryDisplay.Game.Scene;
@@ -9,9 +10,10 @@ using Microsoft.Extensions.Logging;
 namespace LibraryDisplay.Game.Tools;
 
 /// <summary>
-/// A screenshot scenario (spec §9): which seeded library, mood and camera position to show.
+/// A screenshot scenario (spec В§9): which seeded library, mood and camera position to show.
 /// Names: idle, mood-&lt;midnight|dusk|forest|ember|slate&gt;, last, multi, empty, closeup, unit-&lt;n&gt;, genre-&lt;name&gt;,
-/// focus, focus-low, click-focus, drag-hold, drag.
+/// focus, focus-low, click-focus, drag-hold, drag, and M3: hover, pull-mid, inspect, inspect-turned, open,
+/// open-kindle, open-audio, search, travel, travel-arrive.
 /// </summary>
 public sealed record ScreenshotScenario(string Name, LibraryOptions Options)
 {
@@ -43,6 +45,9 @@ public sealed record ScreenshotScenario(string Name, LibraryOptions Options)
                 "focus-low" => options with { StartGenre = "Classics", Focus = true, FocusScroll = 3 },
                 "click-focus" => options with { StartGenre = "Fantasy" },
                 "drag" or "drag-hold" => options with { StartGenre = "Fantasy", Focus = true, FocusScroll = 1 },
+                "hover" or "pull-mid" or "inspect" or "inspect-turned" or "open" or "open-audio" => options with { StartGenre = "Classics", Focus = true },
+                "open-kindle" or "search" => options with { StartGenre = "Fantasy", Focus = true },
+                "travel" or "travel-arrive" => options with { StartUnit = 0 },
                 _ => options,
             };
         }
@@ -79,6 +84,14 @@ public partial class ScreenshotRunner : Node
             }
 
             var image = GetViewport().GetTexture().GetImage();
+            if (scenario.Name == "search" && scene.SearchBox.Visible)
+            {
+                // The pop-up is its own native window: paste it where it sits on a 1920Г—1080 Display.
+                var popup = scene.SearchBox.GetTexture().GetImage();
+                popup.Convert(image.GetFormat());
+                image.BlitRect(popup, new Rect2I(Vector2I.Zero, popup.GetSize()), new Vector2I((OutputSize.X - popup.GetWidth()) / 2, 90));
+            }
+
             var path = Path.GetFullPath(outPath ?? Path.Combine("screenshots", scenario.Name + ".png"));
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var error = image.SavePng(path);
@@ -143,7 +156,155 @@ public partial class ScreenshotRunner : Node
         {
             await DragAsync(scene, hold: name == "drag-hold", log);
         }
+        else
+        {
+            await PlayBookInteractionAsync(scene, name, log);
+        }
     }
+
+    /// <summary>M3 scenarios: hover, pull out, inspect, turn, open, search and travel, all through the real input path.</summary>
+    private async Task PlayBookInteractionAsync(LibraryScene scene, string name, ILogger log)
+    {
+        switch (name)
+        {
+            case "hover":
+            {
+                var book = await ShowBookAsync(scene, "РџРѕРґ РёРіРѕС‚Рѕ");
+                scene.PointerMove(scene.ScreenPointOf(book!));
+                await Wait(Timings.HoverSeconds + 0.1);
+                log.LogInformation("HOVER book {Id}: hovered={Hovered}", book!.Book.Id, scene.Hovered?.Book.Id);
+                break;
+            }
+
+            case "pull-mid":
+            {
+                var book = await ShowBookAsync(scene, "РџРѕРґ РёРіРѕС‚Рѕ");
+                Click(scene, scene.ScreenPointOf(book!));
+                await Wait((Timings.TipSeconds + Timings.SlideSeconds) * 0.85);
+                log.LogInformation("PULL book {Id}: state={State}", book!.Book.Id, scene.Interaction.State);
+                break;
+            }
+
+            case "inspect" or "inspect-turned" or "open":
+            {
+                var book = await InspectAsync(scene, "РџРѕРґ РёРіРѕС‚Рѕ", log);
+                if (book is not null && name == "inspect-turned")
+                {
+                    var from = scene.ScreenPointOf(book, 0.5f);
+                    scene.PointerDown(from);
+                    for (var i = 1; i <= 6; i++)
+                    {
+                        scene.PointerMove(from + new Vector2(i * 14, i * 6));
+                        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                    }
+
+                    scene.PointerUp(from + new Vector2(84, 36));
+                }
+                else if (book is not null && name == "open")
+                {
+                    await OpenAsync(scene, log);
+                }
+
+                break;
+            }
+
+            case "open-kindle" or "open-audio":
+            {
+                if (await InspectAsync(scene, name == "open-kindle" ? "Mistborn" : "РђРЅРЅР° РљР°СЂРµРЅРёРЅР°", log) is not null)
+                {
+                    await OpenAsync(scene, log);
+                }
+
+                break;
+            }
+
+            case "search":
+                scene.OpenSearch();
+                scene.SearchBox.TypeForTest("vazov");
+                await Wait(0.3);
+                log.LogInformation("SEARCH 'vazov': {Count} results: {Titles}", scene.SearchBox.Results.Count, string.Join(" | ", scene.SearchBox.Results.Select(r => r.Book?.Title ?? r.Genre.Name)));
+                break;
+
+            case "travel" or "travel-arrive":
+            {
+                scene.OpenSearch();
+                scene.SearchBox.TypeForTest("steve jobs");
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                var from = scene.Rig.CurrentUnit;
+                scene.SearchBox.PickForTest(0);
+                if (name == "travel")
+                {
+                    await Wait(0.15);
+                    log.LogInformation("TRAVEL {Kind} from unit {From}: travelling={Travelling}", scene.Travel.Kind, from, scene.Travel.Travelling);
+                }
+                else
+                {
+                    var state = await WaitForStateAsync(scene, InteractionState.Inspecting, 6);
+                    log.LogInformation("TRAVEL {Kind} from unit {From} arrived on unit {Unit}: state={State}, book={Book}", scene.Travel.Kind, from, scene.Rig.CurrentUnit, state, scene.Interaction.Current?.Book.Title);
+                }
+
+                break;
+            }
+        }
+    }
+
+    /// <summary>Focuses the book's bookcase and scrolls to its shelf.</summary>
+    private async Task<BookNode?> ShowBookAsync(LibraryScene scene, string title)
+    {
+        var book = scene.Books.FirstOrDefault(b => b.Book.Title == title);
+        if (book is null)
+        {
+            return null;
+        }
+
+        scene.Rig.GoTo(book.UnitIndex, animate: false);
+        scene.Rig.Focus(book.UnitIndex, animate: false);
+        scene.Rig.ShowHeight(scene.ShelfMiddle(book.Placement.Shelf), animate: false);
+        await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+        return book;
+    }
+
+    private async Task<BookNode?> InspectAsync(LibraryScene scene, string title, ILogger log)
+    {
+        var book = await ShowBookAsync(scene, title);
+        if (book is null)
+        {
+            log.LogWarning("Book '{Title}' not in the demo library", title);
+            return null;
+        }
+
+        Click(scene, scene.ScreenPointOf(book));
+        var state = await WaitForStateAsync(scene, InteractionState.Inspecting, 3);
+        log.LogInformation("INSPECT book {Id} '{Title}' ({Format}): state={State}", book.Book.Id, book.Book.Title, book.Book.Format, state);
+        return book;
+    }
+
+    private async Task OpenAsync(LibraryScene scene, ILogger log)
+    {
+        scene.Interaction.ToggleOpen();
+        var state = await WaitForStateAsync(scene, InteractionState.Open, 4);
+        log.LogInformation("OPEN book {Id}: state={State}", scene.Interaction.Current?.Book.Id, state);
+    }
+
+    private static void Click(LibraryScene scene, Vector2 point)
+    {
+        scene.PointerDown(point);
+        scene.PointerUp(point);
+    }
+
+    private async Task<InteractionState> WaitForStateAsync(LibraryScene scene, InteractionState wanted, double timeoutSeconds)
+    {
+        var started = Time.GetTicksMsec();
+        while (scene.Interaction.State != wanted && Time.GetTicksMsec() - started < timeoutSeconds * 1000)
+        {
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+
+        return scene.Interaction.State;
+    }
+
+    private async Task Wait(double seconds) =>
+        await ToSignal(GetTree().CreateTimer(seconds), SceneTreeTimer.SignalName.Timeout);
 
     /// <summary>
     /// Drags the first book of the top shelf to just after the first book of the second shelf through the real pointer path

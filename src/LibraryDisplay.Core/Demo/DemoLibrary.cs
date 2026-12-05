@@ -19,7 +19,7 @@ public static class DemoLibrary
         new("Хобит", "Дж. Р. Р. Толкин", "bg", BookFormat.Paperback, 320, "#C9A227", "Fantasy", "Билбо Бъгинс тръгва на неочаквано приключение с дванайсет джуджета и един магьосник."),
         new("A Wizard of Earthsea", "Ursula K. Le Guin", "en", BookFormat.MassMarket, 183, "#1F4E79", "Fantasy"),
         new("The Name of the Wind", "Patrick Rothfuss", "en", BookFormat.Hardcover, 662, "#8C3B1E", "Fantasy"),
-        new("Mistborn", "Brandon Sanderson", "en", BookFormat.Ebook, 541, "#3B3B58", "Fantasy"),
+        new("Mistborn", "Brandon Sanderson", "en", BookFormat.Ebook, 541, "#3B3B58", "Fantasy", "In a land of ash and mist ruled by an immortal emperor, a street thief learns she can burn metals for power and joins a crew planning the impossible heist."),
         new("Jonathan Strange & Mr Norrell", "Susanna Clarke", "en", BookFormat.Hardcover, 782, "#E8E2D0", "Fantasy"),
         new("Пътят на кралете", "Брандън Сандерсън", "bg", BookFormat.Hardcover, 1007, "#2C6E8F", "Fantasy"),
         new("The Way of Kings", "Brandon Sanderson", "en", BookFormat.Audiobook, null, "#4A7A9C", "Fantasy"),
@@ -37,7 +37,7 @@ public static class DemoLibrary
         new("Jane Eyre", "Charlotte Brontë", "en", BookFormat.MassMarket, 532, "#5D3A6B", "Classics"),
         new("Moby-Dick", "Herman Melville", "en", BookFormat.Hardcover, 635, "#1C3D5A", "Classics"),
         new("Les Misérables", "Victor Hugo", "en", BookFormat.Ebook, 1463, "#3A3A3A", "Classics"),
-        new("Анна Каренина", "Лев Толстой", "bg", BookFormat.Audiobook, null, "#7B2D26", "Classics"),
+        new("Анна Каренина", "Лев Толстой", "bg", BookFormat.Audiobook, null, "#7B2D26", "Classics", "Анна напуска съпруга си заради граф Вронски и плаща висока цена в обществото на Петербург. Паралелно Левин търси смисъла на живота в селото."),
 
         // Science fiction
         new("Dune", "Frank Herbert", "en", BookFormat.Paperback, 688, "#D2691E", "Science Fiction", "On the desert planet Arrakis, young Paul Atreides is drawn into a struggle over the most valuable substance in the universe."),

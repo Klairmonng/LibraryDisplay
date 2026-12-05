@@ -49,6 +49,7 @@ public partial class CarouselRig : Node3D
     private float _camDistance;
     private float _camHeight;
     private float _camLook;
+    private bool _locked;
 
     public Camera3D Camera { get; private set; } = null!;
 
@@ -62,6 +63,36 @@ public partial class CarouselRig : Node3D
 
     /// <summary>Raised when the focus view is entered (true) or left (false).</summary>
     public event Action<bool>? FocusChanged;
+
+    /// <summary>Raised whenever the HUD should be re-laid out (viewport resize).</summary>
+    public event Action? HudResized;
+
+    /// <summary>Half the visible width and height (metres) at the HUD depth.</summary>
+    public Vector2 HudHalfExtents
+    {
+        get
+        {
+            var halfHeight = Mathf.Tan(Mathf.DegToRad(FieldOfView / 2)) * HudDistance;
+            return new Vector2(halfHeight * Aspect(), halfHeight);
+        }
+    }
+
+    /// <summary>Camera distance to the plane of the shelf fronts (z = 0).</summary>
+    public float DistanceToShelves => _camDistance;
+
+    /// <summary>
+    /// While a book is out or a search trip runs (spec §3.6/§3.8) the carousel controls are hidden: arrows and the
+    /// "All bookcases" button would move the camera away from the book in hand.
+    /// </summary>
+    public bool Locked
+    {
+        get => _locked;
+        set
+        {
+            _locked = value;
+            UpdateHudVisibility();
+        }
+    }
 
     /// <summary>Frames a whole bookcase plus its sign: <paramref name="bottom"/>..<paramref name="top"/> in metres.</summary>
     public void Setup(CarouselModel model, float bottom, float top, Font arrowFont, Font uiFont)
@@ -229,6 +260,40 @@ public partial class CarouselRig : Node3D
         return true;
     }
 
+    /// <summary>Focus view: centres the view on a height (metres), e.g. the shelf of a book found by search.</summary>
+    public void ShowHeight(float height, bool animate = true)
+    {
+        if (!Focused)
+        {
+            return;
+        }
+
+        var distance = FocusDistance();
+        _focusLook = ClampLook(height, distance);
+        MovePose(distance, _focusLook + FocusCameraRise, _focusLook, animate ? Timings.ShelfScrollSeconds : 0);
+    }
+
+    /// <summary>Search travel (spec §3.8) drives the camera x directly, frame by frame.</summary>
+    public void SetTravelX(float x)
+    {
+        _glide?.Kill();
+        Position = new Vector3(x, 0, 0);
+    }
+
+    /// <summary>Ends a search trip on <paramref name="unit"/> and reports it settled.</summary>
+    public void FinishTravel(int unit)
+    {
+        if (_model is null || _model.Count == 0)
+        {
+            return;
+        }
+
+        CurrentUnit = _model.Clamp(unit);
+        Position = new Vector3(SceneUnits.M(_model.CenterOf(CurrentUnit)), 0, 0);
+        UpdateHudVisibility();
+        Settled?.Invoke(CurrentUnit);
+    }
+
     private float FocusDistance()
     {
         var halfTan = Mathf.Tan(Mathf.DegToRad(FieldOfView / 2));
@@ -282,6 +347,7 @@ public partial class CarouselRig : Node3D
     private void OnViewportResized()
     {
         LayoutHud();
+        HudResized?.Invoke();
         if (Focused)
         {
             var distance = FocusDistance();
@@ -332,24 +398,24 @@ public partial class CarouselRig : Node3D
         _leftClick.Position = _left.Position;
         _rightClick.Position = _right.Position;
 
-        foreach (var button in _buttons)
+        foreach (var button in _buttons.Where(b => b.Corner != HudCorner.Free))
         {
             var size = button.PanelSize;
             var bx = halfWidth - HudMargin - (size.X / 2);
             var by = halfHeight - HudMargin - (size.Y / 2);
-            button.Position = new Vector3(button.Corner == HudCorner.TopLeft ? -bx : bx, by, -HudDistance);
+            button.Position = new Vector3(button.Corner == HudCorner.TopLeft ? -bx : bx, button.Corner == HudCorner.BottomRight ? -by : by, -HudDistance);
         }
     }
 
     private void UpdateHudVisibility()
     {
         var count = _model?.Count ?? 0;
-        _left.Visible = count > 1 && CurrentUnit > 0;
-        _right.Visible = count > 1 && CurrentUnit < count - 1;
+        _left.Visible = !_locked && count > 1 && CurrentUnit > 0;
+        _right.Visible = !_locked && count > 1 && CurrentUnit < count - 1;
         _leftClick.Visible = _left.Visible;
         _rightClick.Visible = _right.Visible;
         _leftClick.ProcessMode = _left.Visible ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;
         _rightClick.ProcessMode = _right.Visible ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;
-        _back?.SetShown(Focused);
+        _back?.SetShown(Focused && !_locked);
     }
 }

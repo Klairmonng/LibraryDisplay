@@ -7,34 +7,31 @@ public enum TravelKind
     /// <summary>Already there.</summary>
     None,
 
-    /// <summary>Normal carousel glide (d ≤ 2).</summary>
+    /// <summary>Normal carousel glide (d ≤ 2): 0.4 s + 0.15 s per unit, ease-out.</summary>
     Glide,
 
-    /// <summary>Units in between collapse into slivers, the row whooshes past, slivers spring back (d ≥ 3).</summary>
-    Collapse,
+    /// <summary>
+    /// Far trip (d ≥ 3): the camera speeds up, sweeps past the full-size bookcases and slows into the target, in the
+    /// same time whatever the distance (user, 2026-12-05: bookcases keep their size; replaces the sliver collapse).
+    /// </summary>
+    Rush,
 }
 
-/// <summary>One animation frame: camera x (mm, carousel coordinates) and each unit's horizontal scale.</summary>
-public sealed record TravelFrame(double CameraXMm, IReadOnlyList<double> UnitScales);
+/// <summary>One animation frame: the camera x (mm, carousel coordinates).</summary>
+public sealed record TravelFrame(double CameraXMm);
 
 /// <summary>
 /// Plans the trip to a search hit (spec §3.8). The scene tweens t from 0 to 1 over <see cref="TravelPlan.DurationSeconds"/>
-/// and applies <see cref="TravelPlan.Sample"/>; all timing and geometry live here so they are testable.
+/// and applies <see cref="TravelPlan.Sample"/>; timing and easing live here so they are testable.
 /// </summary>
 public static class TravelPlanner
 {
-    public const int CollapseMinDistance = 3;
+    public const int RushMinDistance = 3;
     public const double GlideBaseSeconds = 0.4;
     public const double GlidePerUnitSeconds = 0.15;
-    public const double SliverScale = 0.08;
 
-    /// <summary>Collapse wave + whoosh, regardless of distance.</summary>
-    public const double CollapseTravelSeconds = 1.0;
-
-    /// <summary>Of the travel time, the staggered collapse wave takes this long before the row moves.</summary>
-    public const double CollapseWaveSeconds = 0.3;
-
-    public const double SpringBackSeconds = 0.35;
+    /// <summary>A far trip takes this long regardless of distance.</summary>
+    public const double RushSeconds = 1.0;
 
     public static TravelPlan Plan(int fromUnit, int toUnit, CarouselModel carousel)
     {
@@ -42,32 +39,30 @@ public static class TravelPlanner
         fromUnit = carousel.Clamp(fromUnit);
         toUnit = carousel.Clamp(toUnit);
         var distance = Math.Abs(toUnit - fromUnit);
-        var kind = distance == 0 ? TravelKind.None : distance < CollapseMinDistance ? TravelKind.Glide : TravelKind.Collapse;
+        var kind = distance == 0 ? TravelKind.None : distance < RushMinDistance ? TravelKind.Glide : TravelKind.Rush;
         var duration = kind switch
         {
             TravelKind.None => 0,
             TravelKind.Glide => GlideBaseSeconds + (GlidePerUnitSeconds * distance),
-            _ => CollapseTravelSeconds + SpringBackSeconds,
+            _ => RushSeconds,
         };
-        return new TravelPlan(kind, fromUnit, toUnit, duration, carousel);
+        return new TravelPlan(kind, fromUnit, toUnit, duration, carousel.CenterOf(fromUnit), carousel.CenterOf(toUnit));
     }
 }
 
 public sealed class TravelPlan
 {
-    private readonly CarouselModel _carousel;
-    private readonly int _low;
-    private readonly int _high;
+    private readonly double _fromXMm;
+    private readonly double _toXMm;
 
-    internal TravelPlan(TravelKind kind, int fromUnit, int toUnit, double durationSeconds, CarouselModel carousel)
+    internal TravelPlan(TravelKind kind, int fromUnit, int toUnit, double durationSeconds, double fromXMm, double toXMm)
     {
         Kind = kind;
         FromUnit = fromUnit;
         ToUnit = toUnit;
         DurationSeconds = durationSeconds;
-        _carousel = carousel;
-        _low = Math.Min(fromUnit, toUnit);
-        _high = Math.Max(fromUnit, toUnit);
+        _fromXMm = fromXMm;
+        _toXMm = toXMm;
     }
 
     public TravelKind Kind { get; }
@@ -80,75 +75,14 @@ public sealed class TravelPlan
     public TravelFrame Sample(double t)
     {
         t = Math.Clamp(t, 0, 1);
-        var scales = new double[_carousel.Count];
-        Array.Fill(scales, 1.0);
-
-        double move;
-        if (Kind == TravelKind.Collapse)
+        var move = Kind switch
         {
-            var seconds = t * DurationSeconds;
-            ApplyCollapse(scales, seconds);
-            move = Easing.InOutCubic(Phase(seconds, TravelPlanner.CollapseWaveSeconds, TravelPlanner.CollapseTravelSeconds));
-        }
-        else
-        {
-            move = Kind == TravelKind.None ? 1 : Easing.OutCubic(t);
-        }
-
-        var from = CenterOf(FromUnit, scales);
-        var to = CenterOf(ToUnit, scales);
-        return new TravelFrame(from + ((to - from) * move), scales);
+            TravelKind.None => 1,
+            TravelKind.Glide => Easing.OutCubic(t),
+            _ => Easing.InOutCubic(t),
+        };
+        return new TravelFrame(_fromXMm + ((_toXMm - _fromXMm) * move));
     }
-
-    /// <summary>Centre of a unit when units have the given scales (unit 0 at full width is centred at 0).</summary>
-    public double CenterOf(int unit, IReadOnlyList<double> scales)
-    {
-        ArgumentNullException.ThrowIfNull(scales);
-        var width = _carousel.UnitWidthMm;
-        var left = 0.0;
-        for (var i = 0; i < unit; i++)
-        {
-            left += width * scales[i];
-            left += _carousel.GapBefore(i + 1) * scales[i + 1];
-        }
-
-        return left + (width * scales[unit] / 2) - (width / 2);
-    }
-
-    private void ApplyCollapse(double[] scales, double seconds)
-    {
-        var between = _high - _low - 1;
-        if (between <= 0)
-        {
-            return;
-        }
-
-        var shrinkSeconds = TravelPlanner.CollapseWaveSeconds / 2;
-        var staggerSeconds = TravelPlanner.CollapseWaveSeconds - shrinkSeconds;
-        var springStart = TravelPlanner.CollapseTravelSeconds;
-        for (var k = 0; k < between; k++)
-        {
-            // The wave runs from the current unit towards the target.
-            var unit = FromUnit < ToUnit ? FromUnit + 1 + k : FromUnit - 1 - k;
-            var delay = between == 1 ? 0 : staggerSeconds * k / (between - 1);
-            double scale;
-            if (seconds < springStart)
-            {
-                var shrink = Easing.InOutCubic(Phase(seconds, delay, delay + shrinkSeconds));
-                scale = 1 - ((1 - TravelPlanner.SliverScale) * shrink);
-            }
-            else
-            {
-                var grow = Easing.OutBack(Phase(seconds, springStart, springStart + TravelPlanner.SpringBackSeconds));
-                scale = TravelPlanner.SliverScale + ((1 - TravelPlanner.SliverScale) * grow);
-            }
-
-            scales[unit] = Math.Max(scale, 0.01);
-        }
-    }
-
-    private static double Phase(double value, double start, double end) =>
-        end <= start ? (value >= end ? 1 : 0) : Math.Clamp((value - start) / (end - start), 0, 1);
 }
 
 /// <summary>Standard easing curves on 0..1.</summary>
