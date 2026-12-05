@@ -3,14 +3,14 @@ Windows desktop app showing the user's owned books as a cozy 3D library (genre b
 
 ## Stack & structure
 - Godot 4.7.2 .NET (Mono), Compatibility (GL) renderer, low_processor_mode. Project in `game/`.
-- C# net10.0 (ADR-005). `src/LibraryDisplay.Core` = engine-free rules (Domain, Settings, Storage, Metadata, Colors, Layout, Search, Ipc, Infrastructure); `src/LibraryDisplay.Core.Tests` = xunit.v3.
+- C# net10.0 (ADR-005). `src/LibraryDisplay.Core` = engine-free rules (Domain, Settings, Storage, Metadata, Colors, Layout, Search, Interaction, Ipc, Infrastructure); `src/LibraryDisplay.Core.Tests` = xunit.v3.
 - Two processes (ADR-002): always-on Display + on-demand Manager (`--manager`), shared SQLite (Microsoft.Data.Sqlite, WAL) in `%LOCALAPPDATA%\LibraryDisplay\`.
-- Godot layer: `game/scripts/App/` (Bootstrap = main-scene root in `scenes/main.tscn`, AppServices, FileLogSink), `Scene/` (LibraryScene = picking/drag/relayout, CarouselRig = overview+focus camera, HudButton, BookMeshFactory, DecorationModels, SpineBaker, MoodController…), `Tools/ScreenshotRunner`.
+- Godot layer: `game/scripts/App/` (Bootstrap = main-scene root in `scenes/main.tscn`, AppServices, FileLogSink), `Scene/` (LibraryScene = picking/drag/relayout, CarouselRig = overview+focus camera, HudButton, BookMeshFactory, DecorationModels, SpineBaker, MoodController…), `Interaction/` (InteractionController = pull-out/inspect/open/put back, TravelDirector), `Search/SearchPopup` (owned native window), `Tools/ScreenshotRunner`.
 - Desktop interop only in `game/scripts/Desktop/` (WallpaperHost, MouseForwarder, ForegroundHelper, DesktopWallpaperReader, Native/Win32.cs).
 - Spike harness `game/scripts/Spikes/SpikeRunner.cs`; scripts in `tools/spike/`.
 
 ## Commands
-- Build/test Core: `dotnet build`, `dotnet test` (SDK 10.0.404 via global.json; MTP runner).
+- Build/test Core: `dotnet build`, `dotnet test` (global.json: any 10.0.x SDK, latestFeature; MTP runner).
 - Run Display: `<godot console exe> --path game -- --demo --windowed`. Review shots: `.\tools\screenshots.ps1 [scenario…]` → `screenshots\contact-sheet.png` (scenarios: idle, closeup, focus, focus-low, click-focus, drag-hold, drag, multi, last, empty, glide, click-sign, mood-*, hover, pull-mid, inspect, inspect-turned, open, open-kindle, open-audio, search, travel, travel-arrive).
 - Live API smoke tests (explicit only): `dotnet test --project src/LibraryDisplay.Core.Tests -- --explicit only`.
 - Godot C# build: `dotnet build game/LibraryDisplay.csproj` (the headless `--build-solutions --quit` hung once). Exe: `$LOCALAPPDATA/Microsoft/WinGet/Packages/GodotEngine.GodotEngine.Mono_Microsoft.Winget.Source_8wekyb3d8bbwe/Godot_v4.7.2-stable_mono_win64/Godot_v4.7.2-stable_mono_win64_console.exe`.

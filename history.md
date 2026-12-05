@@ -1,6 +1,21 @@
 # History
 (newest first)
 
+## 2026-12-05: M3 interaction, search and travel built
+- Did: Core `src/LibraryDisplay.Core/Interaction/{InteractionMachine,InspectTurn,SummaryPage}.cs` + `Core.Tests/Interaction/InteractionTests.cs` (479 tests).
+- Did: Godot `game/scripts/Interaction/{InteractionController,TravelDirector}.cs`, `Search/SearchPopup.cs`, `Scene/{OutlineGlow,PageRenderer}.cs`; hooks in `LibraryScene` (hover, inspect press, search, travel), `CarouselRig` (Locked, ShowHeight, SetTravelX/FinishTravel, HudHalfExtents), `BookNode` (glow, hinge, page), `HudButton` (SetText, BottomRight/Free).
+- Did: 10 new screenshot scenarios (hover … travel-arrive); PR #3 into dev. Commits 1fda9dc, d0581b9, + fix commit.
+- Decided: poses are a pure function of one progress value, so put back = pull-out reversed from wherever the book is (incl. turned/open).
+- Decided: summary page and endpaper unshaded, because the held book faces the key light head-on and lit cream went blown white.
+- Decided: dimming = a translucent quad on the camera just in front of the shelves (held book stays undimmed); carousel HUD hidden while a book is out (`Rig.Locked`).
+- Decided (user): far search trips no longer collapse bookcases into slivers ("mushed accordion"); `TravelKind.Rush` = 1.0 s ease-in-out camera sweep, bookcases keep their size; spec §3.8 amended.
+- Decided: global.json `10.0.100` + latestFeature, because this machine only has SDK 10.0.201.
+- Tried, didn't work: popup `AlwaysOnTop` + `Transient` → Godot error "on top can't become transient"; kept Transient (owned, no taskbar button).
+- Tried, didn't work: ItemList with "\n" item text rendered on one line → custom PanelContainer rows.
+- Learned: soft-cover body +X face and hardcover page-block +X were omitted → open books were see-through; now rendered (audiobook tray uses Device material).
+- Learned: `screenshots.ps1` under `$ErrorActionPreference=Stop` died on any Godot stderr line → Continue around the call.
+- Learned: this machine (Windows 10 Education, RTX 4060 Ti) needed Godot via `winget install GodotEngine.GodotEngine.Mono --version 4.7.2`; same path as CLAUDE.md.
+
 ## 2026-12-04: M2 checkpoint feedback implemented (T2.9–T2.12)
 - Did: Core `ShelfLayout.Spread/Arrange`, `ManualArrangement`, `DecorationPlanner` (`Layout/Decorations.cs`), migration v2 + `Storage/ShelfOrderRepository.cs`, `ShelfAt`/`UnitAt`/`InsertionIndex`; 456 tests. Commits `feac9fa`, `4a359a0`, `50d2fbe`.
 - Did: scene `DecorationModels.cs`, `HudButton.cs`, focus view in `CarouselRig.cs`, picking/drag/relayout in `LibraryScene.cs`, bigger spine text in `SpineCanvas.cs` (cache v2); scenarios focus, focus-low, click-focus, drag-hold, drag. Commits `4387b87`, `1bce6a7`.
