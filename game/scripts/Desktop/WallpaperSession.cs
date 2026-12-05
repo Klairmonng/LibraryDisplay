@@ -31,7 +31,8 @@ public partial class WallpaperSession : Node
         if (Interlocked.Exchange(ref s_cancelHooked, 1) == 0)
         {
             // Embedded, the window has no title bar or taskbar button: Ctrl+C in the console is the way out while
-            // there is no tray icon yet (M5). Quit cleanly on the main thread so the wallpaper is restored.
+            // there is no tray icon yet (M5). Quit cleanly when we get the chance; Godot's console launcher usually
+            // kills us first, and then WallpaperWatchdog restores the wallpaper.
             Console.CancelKeyPress += (_, e) =>
             {
                 e.Cancel = true;
@@ -67,6 +68,7 @@ public partial class WallpaperSession : Node
             return false;
         }
 
+        WallpaperWatchdog.Start(result => _log.LogInformation("Wallpaper: restore {Result}", result));
         _forwarder = new MouseForwarder();
         var hooked = _forwarder.Start(rect, hwnd);
         _log.LogInformation("Wallpaper: behind the desktop icons on {Monitor} (layout {Layout}); mouse hook {Hook}",
