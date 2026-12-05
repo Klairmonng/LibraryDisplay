@@ -60,6 +60,30 @@ Then, for real use (books in `%LOCALAPPDATA%\LibraryDisplay\`):
 
 Optional: add a Google Books key — see [google-books-key.md](google-books-key.md).
 
+## Build the app
+
+Exporting needs Godot's Windows export templates for 4.7.2 .NET in
+`%APPDATA%\Godot\export_templates.7.2.stable.mono\` (`version.txt` plus `windows_release_x86_64.exe`,
+`windows_release_x86_64_console.exe`, and the two `windows_debug_x86_64*` files for debug exports). Get them once
+from the editor (Editor → Manage Export Templates → Download) or from the official release asset
+`Godot_v4.7.2-stable_mono_export_templates.tpz` (a zip, 1.2 GB; only the files above are needed, from its
+`templates/` folder).
+
+```powershell
+.\tools\package.ps1            # export to .\dist\LibraryDisplay\ (≈190 MB, ~20 s)
+.\tools\package.ps1 -Install   # also copy to %LOCALAPPDATA%\Programs\LibraryDisplay\ and add shortcuts
+```
+
+- The preset is `game/export_presets.cfg` ("Windows Desktop", x86_64, PCK embedded in the exe, icon
+  `game/assets/icon.png`). `project.godot` points Godot at the repo-root `LibraryDisplay.sln`
+  (`dotnet/project/solution_directory`).
+- Shortcuts: Start menu → Library Display (the Display), Library Display Manager (`-- --manager`), and a desktop
+  shortcut. Options go after `--`, e.g. `LibraryDisplay.exe -- --demo --windowed`.
+- Reinstalling: quit the Display from the tray and close the Manager first (the script refuses otherwise).
+- Uninstall: delete `%LOCALAPPDATA%\Programs\LibraryDisplay\`, the Start menu folder "Library Display" and the
+  desktop shortcut; untick Settings → Start with Windows first (or delete the `LibraryDisplay` value under
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`). Your books stay in `%LOCALAPPDATA%\LibraryDisplay\`.
+
 ## Fonts
 
 The Manager currently uses system fonts. Sofia Sans and PT Serif (SIL Open Font License) are planned for
