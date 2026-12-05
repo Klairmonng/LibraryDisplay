@@ -44,6 +44,24 @@ public sealed record AppArguments
 
     public string? Spike { get; init; }
 
+    /// <summary>Options for a Manager started from this process (tray): same sample library / data folder.</summary>
+    public IReadOnlyList<string> ManagerArguments()
+    {
+        var args = new List<string> { "--manager" };
+        if (Demo)
+        {
+            args.Add("--demo");
+        }
+
+        if (!string.IsNullOrWhiteSpace(DataRoot))
+        {
+            args.Add("--data");
+            args.Add(DataRoot);
+        }
+
+        return args;
+    }
+
     public static AppArguments Parse(IReadOnlyList<string> args)
     {
         ArgumentNullException.ThrowIfNull(args);
