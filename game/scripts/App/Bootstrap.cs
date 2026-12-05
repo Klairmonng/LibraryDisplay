@@ -17,6 +17,7 @@ namespace LibraryDisplay.Game.App;
 public partial class Bootstrap : Node
 {
     private ILogger? _log;
+    private LibraryScene? _scene;
 
     public override async void _Ready()
     {
@@ -86,10 +87,26 @@ public partial class Bootstrap : Node
         PlaceDisplayWindow(arguments);
         Engine.MaxFps = AppServices.Settings.MaxFpsWhileAnimating;
 
-        var scene = new LibraryScene { Name = "LibraryScene" };
-        AddChild(scene);
-        await scene.BuildAsync(new LibraryOptions());
-        _log?.LogInformation("Display ready: {Books} books in {Units} bookcase units", scene.BookCount, scene.UnitCount);
+        await RebuildSceneAsync(new LibraryOptions());
+        _log?.LogInformation("Display ready: {Books} books in {Units} bookcase units", _scene!.BookCount, _scene.UnitCount);
+
+        var link = new DisplayLink();
+        AddChild(link);
+        link.Setup(() => _scene, RebuildSceneAsync, () => PlaceDisplayWindow(arguments));
+    }
+
+    /// <summary>Replaces the library scene (first build, and after Manager changes).</summary>
+    private async Task RebuildSceneAsync(LibraryOptions options)
+    {
+        if (_scene is not null)
+        {
+            RemoveChild(_scene);
+            _scene.QueueFree();
+        }
+
+        _scene = new LibraryScene { Name = "LibraryScene" };
+        AddChild(_scene);
+        await _scene.BuildAsync(options);
     }
 
     private async Task StartScreenshotAsync(AppArguments arguments)
@@ -173,15 +190,19 @@ public partial class Bootstrap : Node
             return;
         }
 
-        // Until wallpaper embedding lands (M5): borderless over the secondary monitor when there is one.
-        var target = 0;
-        var primary = DisplayServer.GetPrimaryScreen();
-        for (var i = 0; i < DisplayServer.GetScreenCount(); i++)
+        // Until wallpaper embedding lands (M5): borderless over the chosen monitor (settings; default the first
+        // non-primary one, spec §6.1).
+        var target = MonitorList.Resolve(AppServices.Settings) is { } monitor ? MonitorList.GodotScreenOf(monitor) : -1;
+        if (target < 0)
         {
-            if (i != primary)
+            target = DisplayServer.GetPrimaryScreen();
+            for (var i = 0; i < DisplayServer.GetScreenCount(); i++)
             {
-                target = i;
-                break;
+                if (i != DisplayServer.GetPrimaryScreen())
+                {
+                    target = i;
+                    break;
+                }
             }
         }
 

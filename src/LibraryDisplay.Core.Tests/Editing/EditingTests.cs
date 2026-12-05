@@ -648,3 +648,36 @@ public sealed class PipeClientTests
         Assert.Equal([new LibraryChangedMessage(7, LibraryChange.Added)], received);
     }
 }
+
+public sealed class PipeServerTests
+{
+    [Fact]
+    public async Task Server_TwoClientsInTurn_BothMessagesHandled()
+    {
+        var name = "LibraryDisplay.test-" + Guid.NewGuid().ToString("N");
+        var ct = TestContext.Current.CancellationToken;
+        var received = new System.Collections.Concurrent.ConcurrentQueue<IpcMessage>();
+        await using var server = new PipeServer(name, received.Enqueue);
+        server.Start();
+        await server.Listening;
+
+        Assert.True(await PipeClient.TrySendAsync(name, new LibraryChangedMessage(5, LibraryChange.Added), TimeSpan.FromSeconds(2), ct));
+        Assert.True(await PipeClient.TrySendAsync(name, new SettingsChangedMessage(), TimeSpan.FromSeconds(2), ct));
+        for (var i = 0; i < 100 && received.Count < 2; i++)
+        {
+            await Task.Delay(20, ct);
+        }
+
+        Assert.Equal([new LibraryChangedMessage(5, LibraryChange.Added), new SettingsChangedMessage()], received.ToArray());
+    }
+
+    [Fact]
+    public async Task DisposeAsync_Listening_StopsCleanly()
+    {
+        var server = new PipeServer("LibraryDisplay.test-" + Guid.NewGuid().ToString("N"), _ => { });
+        server.Start();
+        await server.Listening;
+
+        await server.DisposeAsync();
+    }
+}
