@@ -141,7 +141,7 @@ public partial class SettingsPage : ManagerPage
         _battery.Toggled += _ => Changed();
         Ui.AddField(form, "Battery", _battery);
         column.AddChild(Ui.Label(
-            "Wallpaper mode, see-through backgrounds, the key, startup and battery pausing take effect with the desktop integration and when the Display restarts.",
+            "Monitor and Show as apply at once. See-through backgrounds, the find-a-book key, startup and battery pausing arrive with the desktop integration (M5).",
             "Muted", wrap: true));
         return panel;
     }

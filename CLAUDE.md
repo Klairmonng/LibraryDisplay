@@ -1,5 +1,5 @@
 # Library Display
-Windows desktop app showing the user's owned books as a cozy 3D library (genre bookcases in a sliding carousel, spines out, rainbow-ordered by spine colour) on their second monitor (DISPLAY2, 1920x1080 at X=1920,Y=6), as a wallpaper (WorkerW) or window. Click a book → pulled out, inspect, open to read summary. Books added via Open Library / Google Books (user key) / manual. Many books are Bulgarian (Cyrillic data); UI is English only.
+Windows desktop app showing the user's owned books as a cozy 3D library (genre bookcases in a sliding carousel, spines out, rainbow-ordered by spine colour) on their second monitor (DISPLAY2; current PC: DISPLAY1 4K at 200 %, DISPLAY2 1080p at 100 % at physical 3840,589 — Godot is system-DPI-aware, so desktop interop uses physical pixels via `PhysicalPixels`), as a wallpaper (WorkerW) or window. Click a book → pulled out, inspect, open to read summary. Books added via Open Library / Google Books (user key) / manual. Many books are Bulgarian (Cyrillic data); UI is English only.
 
 ## Stack & structure
 - Godot 4.7.2 .NET (Mono), Compatibility (GL) renderer, low_processor_mode. Project in `game/`.

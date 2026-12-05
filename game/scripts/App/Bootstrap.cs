@@ -18,6 +18,7 @@ public partial class Bootstrap : Node
 {
     private ILogger? _log;
     private LibraryScene? _scene;
+    private WallpaperSession? _wallpaper;
 
     public override async void _Ready()
     {
@@ -84,7 +85,7 @@ public partial class Bootstrap : Node
     private async Task StartDisplayAsync(AppArguments arguments)
     {
         AppServices.OpenLibrary();
-        PlaceDisplayWindow(arguments);
+        PlaceDisplayWindow(DisplayPlacement.Choose(arguments, AppServices.Settings) == WindowPlacement.Windowed);
         Engine.MaxFps = AppServices.Settings.MaxFpsWhileAnimating;
 
         await RebuildSceneAsync(new LibraryOptions());
@@ -92,7 +93,8 @@ public partial class Bootstrap : Node
 
         var link = new DisplayLink();
         AddChild(link);
-        link.Setup(() => _scene, RebuildSceneAsync, () => PlaceDisplayWindow(arguments));
+        link.Setup(() => _scene, RebuildSceneAsync, () => _ = PlaceAsync(arguments));
+        await PlaceAsync(arguments);
     }
 
     /// <summary>Replaces the library scene (first build, and after Manager changes).</summary>
@@ -177,11 +179,45 @@ public partial class Bootstrap : Node
         GetTree().Quit(exitCode);
     }
 
-    private static void PlaceDisplayWindow(AppArguments arguments)
+    /// <summary>Windowed, borderless over the chosen monitor, or embedded behind its desktop icons (settings / arguments).</summary>
+    private async Task PlaceAsync(AppArguments arguments)
+    {
+        var placement = DisplayPlacement.Choose(arguments, AppServices.Settings);
+        if (placement != WindowPlacement.Wallpaper)
+        {
+            _wallpaper?.Leave();
+            PlaceDisplayWindow(placement == WindowPlacement.Windowed);
+            return;
+        }
+
+        var monitor = MonitorList.Resolve(AppServices.Settings, physical: true);
+        if (monitor is null)
+        {
+            _log?.LogWarning("Wallpaper: no monitor found; staying a window");
+            PlaceDisplayWindow(windowed: false);
+            return;
+        }
+
+        if (_wallpaper is null)
+        {
+            _wallpaper = new WallpaperSession();
+            _wallpaper.Setup(AppServices.Logger<WallpaperSession>());
+            AddChild(_wallpaper);
+        }
+
+        if (!_wallpaper.IsEmbedded)
+        {
+            PlaceDisplayWindow(windowed: false);
+        }
+
+        await _wallpaper.EnterAsync(monitor.Bounds);
+    }
+
+    private static void PlaceDisplayWindow(bool windowed)
     {
         var window = ((SceneTree)Engine.GetMainLoop()).Root;
         window.Title = "Library Display";
-        if (arguments.Windowed)
+        if (windowed)
         {
             window.Borderless = false;
             window.Size = new Vector2I(1600, 900);
@@ -190,8 +226,8 @@ public partial class Bootstrap : Node
             return;
         }
 
-        // Until wallpaper embedding lands (M5): borderless over the chosen monitor (settings; default the first
-        // non-primary one, spec §6.1).
+        // Borderless over the chosen monitor (settings; default the first non-primary one, spec §6.1). Wallpaper
+        // mode starts from here and then embeds the window behind the icons.
         var target = MonitorList.Resolve(AppServices.Settings) is { } monitor ? MonitorList.GodotScreenOf(monitor) : -1;
         if (target < 0)
         {

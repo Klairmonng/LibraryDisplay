@@ -1,5 +1,6 @@
 using LibraryDisplay.Core.Infrastructure;
 using LibraryDisplay.Core.Layout;
+using LibraryDisplay.Core.Settings;
 
 namespace LibraryDisplay.Core.Tests.Infrastructure;
 
@@ -78,5 +79,18 @@ public sealed class BookcaseUnitSpecTests
     public void ShelfFloorMm_OutOfRange_Throws()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => BookcaseUnitSpec.Default.ShelfFloorMm(5));
+    }
+
+    [Theory]
+    [InlineData(new string[0], DisplayMode.Wallpaper, WindowPlacement.Wallpaper)]
+    [InlineData(new string[0], DisplayMode.Window, WindowPlacement.Borderless)]
+    [InlineData(new[] { "--wallpaper" }, DisplayMode.Window, WindowPlacement.Wallpaper)]
+    [InlineData(new[] { "--windowed", "--wallpaper" }, DisplayMode.Wallpaper, WindowPlacement.Windowed)]
+    [InlineData(new[] { "--demo", "--windowed" }, DisplayMode.Wallpaper, WindowPlacement.Windowed)]
+    public void Choose_ArgumentsAndSettings_Placement(string[] raw, DisplayMode mode, WindowPlacement expected)
+    {
+        var placement = DisplayPlacement.Choose(AppArguments.Parse(raw), new AppSettings { Mode = mode });
+
+        Assert.Equal(expected, placement);
     }
 }

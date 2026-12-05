@@ -6,8 +6,9 @@
 
 | Command | What it does |
 |---|---|
-| `& $godot --path game` | Display, borderless over the monitor from Settings (default: the first non-main monitor). Wallpaper mode (behind desktop icons) arrives in M5. |
-| `& $godot --path game -- --windowed` | Display in a 1600×900 window on the current screen |
+| `& $godot --path game` | Display on the monitor from Settings (default: the first non-main monitor), as Settings → Show as says: wallpaper (default) or a borderless window |
+| `& $godot --path game -- --wallpaper` | Display behind the desktop icons, whatever Settings says |
+| `& $godot --path game -- --windowed` | Display in a 1600×900 window on the current screen (wins over everything else) |
 | `& $godot --path game -- --manager` | Manager window (only one at a time; a second launch focuses the first) |
 | `--search` | Find-a-book pop-up on its own — not built yet (M5); inside the Display use Ctrl+F or `/` |
 | `--demo` | Use the demo library in `%LOCALAPPDATA%\LibraryDisplay-Demo\` (add to any of the above) |
@@ -15,6 +16,24 @@
 
 The Display and Manager talk over a named pipe: changes saved in the Manager show on a running Display once it is
 idle (no book pulled out, no trip, no drag, search closed).
+
+### Wallpaper mode
+
+```powershell
+& $godot --path game -- --demo --wallpaper
+```
+
+- The library is drawn behind the desktop icons of the chosen monitor; icons stay on top and keep working.
+  Clicks, drags and the wheel on bare desktop reach the library (a click on an icon reaches both).
+- Keyboard shortcuts (Ctrl+F, `/`, Esc) don't reach it: the desktop has the focus. Right-click puts a book back.
+- No title bar or taskbar button yet (tray icon is M5). **Quit with Ctrl+C in the console**, or switch
+  Settings → Show as to "Window" in the Manager; both put the normal wallpaper back.
+- Killed instead (debugger Stop, `Stop-Process`, crash)? The last frame stays behind the icons until you run
+  `.\tools\restore-wallpaper.ps1` (or change the wallpaper).
+- Only one Display gets the Manager's live updates: close other running Displays first.
+- From the Godot editor: Project Settings → Run → Main Run Args `-- --demo --wallpaper` (Advanced Settings on).
+- Works with mixed scaling (e.g. a 4K main screen at 200 % and a 1080p one at 100 %): embedding and the mouse
+  hook use physical pixels.
 
 ## Build and test
 

@@ -30,9 +30,10 @@ public sealed unsafe class WallpaperHost
     public ShellLayout Layout { get; private set; }
     public bool IsEmbedded => _window != 0 && Parent != 0;
 
-    /// <summary>Embeds <paramref name="window"/> behind the icons, covering <paramref name="monitorScreenRect"/>.</summary>
+    /// <summary>Embeds <paramref name="window"/> behind the icons, covering <paramref name="monitorScreenRect"/> (physical pixels).</summary>
     public bool TryEmbed(nint window, RECT monitorScreenRect, out string error)
     {
+        using var physical = PhysicalPixels.Begin();
         error = string.Empty;
         var progman = User32.FindWindow("Progman", null);
         if (progman == 0)
@@ -73,6 +74,7 @@ public sealed unsafe class WallpaperHost
     /// <summary>Moves the embedded window to a monitor rectangle given in screen coordinates.</summary>
     public bool Reposition(RECT monitorScreenRect, out string error)
     {
+        using var physical = PhysicalPixels.Begin();
         error = string.Empty;
         if (!IsEmbedded)
         {

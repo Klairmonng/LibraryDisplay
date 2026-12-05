@@ -21,8 +21,10 @@ public static unsafe class MonitorList
     [ThreadStatic]
     private static List<MonitorInfo>? s_found;
 
-    public static IReadOnlyList<MonitorInfo> All()
+    /// <param name="physical">Real pixels (for embedding); otherwise the coordinates Godot's windows use.</param>
+    public static IReadOnlyList<MonitorInfo> All(bool physical = false)
     {
+        using var scope = physical ? PhysicalPixels.Begin() : default;
         s_found = [];
         try
         {
@@ -36,10 +38,10 @@ public static unsafe class MonitorList
     }
 
     /// <summary>The monitor the settings choose: by device name, then index, else the first non-primary, else the primary.</summary>
-    public static MonitorInfo? Resolve(AppSettings settings)
+    public static MonitorInfo? Resolve(AppSettings settings, bool physical = false)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        var all = All();
+        var all = All(physical);
         if (all.Count == 0)
         {
             return null;

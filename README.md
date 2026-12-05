@@ -18,7 +18,9 @@ $godot = "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\GodotEngine.GodotEngine.Mo
 & $godot --path game -- --manager --demo       # the Manager, same sample library
 ```
 
-Drop `--demo` to use your real library (`%LOCALAPPDATA%\LibraryDisplay\`).
+Drop `--demo` to use your real library (`%LOCALAPPDATA%\LibraryDisplay\`). Use `--wallpaper` instead of `--windowed` to
+put the library behind the desktop icons of your second monitor (quit with Ctrl+C; see
+[docs/commands.md](docs/commands.md#wallpaper-mode)).
 
 ## Google Books API key (optional)
 

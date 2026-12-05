@@ -100,6 +100,12 @@ internal static unsafe partial class User32
     [LibraryImport(Dll)]
     public static partial nint GetParent(nint hwnd);
 
+    /// <summary>DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2: physical pixels on every monitor.</summary>
+    public const nint DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4;
+
+    [LibraryImport(Dll)]
+    public static partial nint SetThreadDpiAwarenessContext(nint context);
+
     [LibraryImport(Dll, EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
     public static partial nint GetWindowLongPtr(nint hwnd, int index);
 
