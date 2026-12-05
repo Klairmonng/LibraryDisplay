@@ -25,6 +25,12 @@ public static class AppServices
     public static AppSettings Settings { get; set; } = AppSettings.Default;
     public static BookcaseUnitSpec UnitSpec => BookcaseUnitSpec.Default;
 
+    /// <summary>
+    /// True while the Display is (or is about to be) embedded as the wallpaper: see-through then draws the Windows
+    /// wallpaper instead of making the window transparent (spec §3.9).
+    /// </summary>
+    public static bool WallpaperMode { get; set; }
+
     /// <summary>True when the library shown is the sample library (demo or screenshot mode).</summary>
     public static bool IsDemo { get; private set; }
 

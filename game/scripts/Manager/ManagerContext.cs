@@ -4,6 +4,7 @@ using LibraryDisplay.Core.Ipc;
 using LibraryDisplay.Core.Metadata;
 using LibraryDisplay.Core.Settings;
 using LibraryDisplay.Game.App;
+using LibraryDisplay.Game.Desktop;
 using LibraryDisplay.Game.Scene;
 using Microsoft.Extensions.Logging;
 
@@ -63,6 +64,7 @@ public sealed class ManagerContext : IDisposable
         if (!Offline)
         {
             AppServices.SettingsStore?.Save(Settings);
+            StartupSync.Apply(Settings, skip: AppServices.IsDemo || AppServices.Arguments.DataRoot is not null, AppServices.Logger<ManagerContext>());
         }
 
         if (keyChanged)

@@ -7,7 +7,28 @@ included).
 
 Windows 10/11 · Godot 4.7.2 .NET · C# / .NET 10 · SQLite
 
-## Quick start
+## Install the app
+
+```powershell
+.\tools\package.ps1 -Install
+```
+
+Exports `LibraryDisplay.exe` (self-contained, .NET runtime included) to `%LOCALAPPDATA%\Programs\LibraryDisplay\`
+and adds **Library Display** and **Library Display Manager** to the Start menu plus a desktop shortcut. Start the
+Display from the shortcut; everything else is in its tray icon (Find a book, Add or edit books, Mood, Pause, Quit).
+Needs the export templates once: see [docs/setup.md](docs/setup.md#build-the-app).
+
+To give it to someone else, build the installer and send them `dist\LibraryDisplaySetup-<version>.exe` (~53 MB):
+
+```powershell
+.\tools\package.ps1 -Installer
+```
+
+They run it (no admin rights needed; Windows 10/11 64-bit). It is not code-signed, so Windows shows "Windows
+protected your PC" the first time: **More info → Run anyway**. Their books, settings and Google key are their own;
+uninstall from Settings → Apps (their library folder is kept).
+
+## Quick start (from source)
 
 Needs the .NET 10 SDK and Godot 4.7.2 .NET (full install steps: [docs/setup.md](docs/setup.md)).
 
@@ -19,7 +40,7 @@ $godot = "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\GodotEngine.GodotEngine.Mo
 ```
 
 Drop `--demo` to use your real library (`%LOCALAPPDATA%\LibraryDisplay\`). Use `--wallpaper` instead of `--windowed` to
-put the library behind the desktop icons of your second monitor (quit with Ctrl+C; see
+put the library behind the desktop icons of your second monitor (quit from the tray icon; see
 [docs/commands.md](docs/commands.md#wallpaper-mode)).
 
 ## Google Books API key (optional)

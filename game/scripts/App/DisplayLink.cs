@@ -35,6 +35,7 @@ public partial class DisplayLink : Node
         _rebuild = rebuild;
         _placeWindow = placeWindow;
         Name = "DisplayLink";
+        ProcessMode = ProcessModeEnum.Always; // settings (e.g. pause on battery off) must apply while paused
         try
         {
             _server = new PipeServer(PipeNames.PipeName(PipeNames.CurrentUserSid()), _inbox.Enqueue, AppServices.Logger<PipeServer>());
@@ -59,7 +60,7 @@ public partial class DisplayLink : Node
             Handle(message);
         }
 
-        if (!_rebuildPending || !SceneIdle())
+        if (!_rebuildPending || !SceneIdle() || GetTree().Paused) // rebuilding bakes spines: needs the render loop
         {
             return;
         }

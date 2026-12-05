@@ -26,6 +26,7 @@ public partial class WallpaperSession : Node
 
     public void Setup(ILogger log)
     {
+        ProcessMode = ProcessModeEnum.Always; // Ctrl+C must quit (and restore the wallpaper) while paused too
         _log = log;
         Name = "WallpaperSession";
         if (Interlocked.Exchange(ref s_cancelHooked, 1) == 0)

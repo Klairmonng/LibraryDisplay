@@ -93,4 +93,19 @@ public sealed class BookcaseUnitSpecTests
 
         Assert.Equal(expected, placement);
     }
+
+    [Fact]
+    public void ManagerArguments_DemoWithDataRoot_ParseBackToManager()
+    {
+        var display = AppArguments.Parse(["--demo", "--data", @"D:\Данни\lib", "--wallpaper"]);
+        var manager = AppArguments.Parse(display.ManagerArguments());
+        Assert.Equal(AppMode.Manager, manager.Mode);
+        Assert.True(manager.Demo);
+        Assert.Equal(@"D:\Данни\lib", manager.DataRoot);
+        Assert.False(manager.Wallpaper);
+    }
+
+    [Fact]
+    public void ManagerArguments_Plain_OnlyManager() =>
+        Assert.Equal(["--manager"], new AppArguments().ManagerArguments());
 }

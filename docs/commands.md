@@ -17,6 +17,32 @@
 The Display and Manager talk over a named pipe: changes saved in the Manager show on a running Display once it is
 idle (no book pulled out, no trip, no drag, search closed).
 
+### Tray icon
+
+The Display puts a small bookshelf icon in the notification area (it may hide under the ^ arrow). Right-click:
+
+- **Find a book…**: the search box on the Display's monitor (also Ctrl+Alt+F).
+- **Add or edit books…**: opens the Manager (with `--demo` / `--data` if the Display has them).
+- **Mood ▸**: switches the mood at once and saves it.
+- **Pause**: stops drawing until you untick it. The Display also pauses by itself while the screen is locked,
+  while a full-screen app or any window covers its monitor, and on battery if Settings → Pause on battery is on
+  (the tooltip says why). Find a book… resumes a manual pause.
+- **Quit Library Display**: leaves the desktop (the normal wallpaper comes back) and exits.
+
+### Background (Settings → Background, per mood)
+
+- **Solid colour**: the mood colour.
+- **See-through** (opacity 10–90 %): as a window, the desktop and windows behind show through the mood colour;
+  as a wallpaper, your Windows wallpaper for that monitor is drawn under the mood colour (re-read every 5
+  minutes; if it can't be read, the solid colour is used).
+
+### Start with Windows
+
+Settings → Start with Windows adds `LibraryDisplay` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
+(removed again when unticked). The Display checks it on every start and fixes the path if the app moved. Runs
+with `--demo` or `--data` never touch it. On start the Display also backs up the library if it changed
+(`backups\`, newest 5 kept).
+
 ### Wallpaper mode
 
 ```powershell
@@ -28,7 +54,7 @@ idle (no book pulled out, no trip, no drag, search closed).
 - Keys pressed on the desktop don't reach it (the desktop has the focus), so Ctrl+F and `/` don't work there.
   **Ctrl+Alt+F** (Settings → Find-a-book key) works from anywhere: it opens the search box on the Display's
   monitor with the keyboard in it; Esc closes it. Right-click puts a book back.
-- No title bar or taskbar button yet (tray icon is M5). **Quit with Ctrl+C in the console**, or switch
+- No title bar or taskbar button: **quit from the tray icon** (or Ctrl+C in the console), or switch
   Settings → Show as to "Window" in the Manager.
 - Godot's `_console.exe` launcher kills the app outright on Ctrl+C (it runs Godot in a kill-on-close job), as do
   debugger Stop, `Stop-Process` and crashes, so no cleanup runs inside the app. A hidden watchdog (started via
@@ -66,7 +92,8 @@ dotnet test --project src/LibraryDisplay.Core.Tests -- --explicit only
 Writes `screenshots\<scenario>.png` and `screenshots\contact-sheet.png`.
 
 - Display: idle, closeup, focus, focus-low, click-focus, drag-hold, drag, multi, last, empty, glide, click-sign,
-  mood-*, hover, pull-mid, inspect, inspect-turned, open, open-kindle, open-audio, search, travel, travel-arrive.
+  mood-*, hover, pull-mid, inspect, inspect-turned, open, open-kindle, open-audio, search, travel, travel-arrive,
+  seethrough (transparent PNG), seethrough-wallpaper (this PC's wallpaper under the tint).
 - Manager: manager, manager-library, manager-library-filter, manager-genres, manager-settings, manager-manual,
   manager-edit, manager-save, manager-search-en, manager-search-bg, manager-confirm.
 

@@ -70,6 +70,8 @@ public partial class LibraryScene : Node3D, IBookShelfHost
 
     public CarouselRig Rig { get; private set; } = null!;
     public MoodController Mood { get; private set; } = null!;
+
+    public BackdropController Backdrop { get; private set; } = null!;
     public int BookCount => _books.Count;
     public int UnitCount => _carousel?.Count ?? 0;
     public IReadOnlyList<BookNode> Books => _books;
@@ -165,7 +167,10 @@ public partial class LibraryScene : Node3D, IBookShelfHost
         _dropMarker = BuildDropMarker();
 
         var vignette = BuildOverlay();
-        Mood = new MoodController(environment, key, fill, vignette, Rig);
+        Backdrop = new BackdropController();
+        AddChild(Backdrop);
+        Backdrop.Setup(Rig.Camera, environment, vignette);
+        Mood = new MoodController(environment, key, fill, vignette, Rig, Backdrop);
         Mood.Apply(options.Mood is { } moodId
             ? Moods.Resolve(moodId, AppServices.Settings.CustomColor)
             : AppServices.Settings.ResolveMood());
