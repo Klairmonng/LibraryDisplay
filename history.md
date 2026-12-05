@@ -1,6 +1,18 @@
 # History
 (newest first)
 
+## 2026-12-05: Docs, wallpaper mode, global hotkey, restore watchdog
+- Did: README + `docs/{setup,google-books-key,commands}.md`. Commit 6c42457.
+- Did: wallpaper mode in the Display: Core `Infrastructure/DisplayPlacement.cs` (`--windowed` > `--wallpaper` > Settings mode), `Desktop/WallpaperSession.cs` (embed, mouse replay, Ctrl+C), `Desktop/Native/PhysicalPixels.cs`, `Bootstrap.PlaceAsync`; `tools/restore-wallpaper.ps1`. Commits 17fd27e, f011c86.
+- Did: global find-a-book hotkey: Core `Infrastructure/Hotkey.cs` (+tests), `Desktop/HotkeyService.cs`, `App/SearchHotkey.cs`, `SearchPopup.SetDesktopMode`. Commit 64f6a45.
+- Did: `Desktop/WallpaperWatchdog.cs`, hidden WMI-created watcher that repaints the wallpaper when the Display exits. Commit e2a1a4c.
+- Decided: physical pixels for all desktop interop because Godot is system-DPI-aware and this PC mixes 200 % and 100 % monitors.
+- Decided: in wallpaper mode the search pop-up is non-transient + always-on-top and gets the foreground via `ForegroundHelper`.
+- Tried, didn't work: first embed landed off-screen at (7680,1178 3840x2160), the DPI-virtualised rect.
+- Tried, didn't work: Ctrl+C clean-exit handler never runs: Godot's `_console.exe` puts Godot in a kill-on-close job object (strings show CreateJobObject/AssignProcessToJobObject).
+- Learned: Wallpaper Engine (`WPEDesktopDX11Window`, layered + NOREDIRECTIONBITMAP) in the same WorkerW is composed above our non-layered child whatever the z-order: the library flashes then vanishes.
+- Learned: the console exe spawns the real Godot exe as a child; probe the child PID for windows.
+
 ## 2026-12-05: M4 Manager built (T4.1–T4.7)
 - Did: Core `src/LibraryDisplay.Core/Editing/{BookDraft,CoverChoices,CoverRules,CoverDownloader,LibraryFilter,GenreRules,LibraryEditor}.cs`, `Ipc/{PipeClient,PipeServer}.cs`, `GenresChangedMessage`; 557 tests.
 - Did: Godot `game/scripts/Manager/*` (ManagerRoot, Search/FormatEdition/Confirm/LibraryList/Genres/Settings pages, ImageImport, ThumbnailLoader, Ui, ManagerTheme), `App/DisplayLink.cs`, `Desktop/{MonitorList,ManagerInstance}.cs`, `Tools/ManagerScreenshotRunner.cs`. Commits 4fa86ad, d172812, f35ae4d + polish.

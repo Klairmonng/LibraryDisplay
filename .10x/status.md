@@ -1,7 +1,7 @@
 # Project Status — libraryDisplay
 
 **Feature:** `library-display` (v1)
-**Current phase:** Phase 4 — Implementation: M0–M3 merged; M4 Manager (T4.1–T4.7) built, user checkpoint pending
+**Current phase:** Phase 4 — Implementation: M0–M3 merged; M4 Manager (T4.1–T4.7) built, user checkpoint pending; early M5 slice (wallpaper mode, global hotkey, restore watchdog) built
 **Last updated:** 2026-12-05
 
 ## Phase tracker
