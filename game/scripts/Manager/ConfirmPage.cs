@@ -280,7 +280,10 @@ public partial class ConfirmPage : ManagerPage, IFileDropTarget
         body.AddThemeConstantOverride("separation", 28);
         body.SizeFlagsVertical = SizeFlags.ExpandFill;
         body.AddChild(BuildCoverColumn());
-        body.AddChild(Ui.Expand(Ui.Scroll(BuildForm())));
+        var formMargin = new MarginContainer();
+        formMargin.AddThemeConstantOverride("margin_right", 18); // keeps the fields clear of the scroll bar
+        formMargin.AddChild(BuildForm());
+        body.AddChild(Ui.Expand(Ui.Scroll(formMargin)));
         page.AddChild(body);
 
         _errors = Ui.Label(string.Empty, "Error", wrap: true);

@@ -85,7 +85,7 @@ public static class Ui
         ArgumentNullException.ThrowIfNull(form);
         ArgumentNullException.ThrowIfNull(field);
         var caption = Label(label, "Muted");
-        caption.CustomMinimumSize = new Vector2(150, 40); // centred on a one-line field, top-aligned beside tall ones
+        caption.CustomMinimumSize = new Vector2(120, 40); // centred on a one-line field, top-aligned beside tall ones
         caption.SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
         caption.VerticalAlignment = VerticalAlignment.Center;
         form.AddChild(caption);
