@@ -1,9 +1,10 @@
 # Exports the Windows app into .\dist\LibraryDisplay\ and, with -Install, installs it for the current user.
 # Usage:  .\tools\package.ps1             # export only
+#         .\tools\package.ps1 -Installer  # export + dist\LibraryDisplaySetup-<version>.exe to give to others (Inno Setup 6)
 #         .\tools\package.ps1 -Install    # export, copy to %LOCALAPPDATA%\Programs\LibraryDisplay, add shortcuts
 # Needs Godot 4.7.2 .NET and its Windows export templates in %APPDATA%\Godot\export_templates\4.7.2.stable.mono\
 # (see docs/setup.md).
-param([switch] $Install)
+param([switch] $Install, [switch] $Installer)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -26,6 +27,20 @@ $ErrorActionPreference = 'Continue' # Godot writes progress to stderr
 $ErrorActionPreference = 'Stop'
 if (-not (Test-Path $exe)) { throw "Export failed: $exe not written" }
 "Exported $exe ($([math]::Round((Get-ChildItem $dist -Recurse | Measure-Object Length -Sum).Sum / 1MB)) MB in $dist)"
+
+if ($Installer) {
+    $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") |
+        Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $iscc) { throw 'Inno Setup 6 not found: winget install JRSoftware.InnoSetup --scope user' }
+    $presets = Get-Content (Join-Path $root 'game\export_presets.cfg') -Raw
+    if ($presets -notmatch 'application/product_version="(\d+\.\d+\.\d+)') { throw 'product_version missing in export_presets.cfg' }
+    $version = $Matches[1]
+    Get-ChildItem (Join-Path $root 'dist') -Filter 'LibraryDisplaySetup-*.exe' -ErrorAction SilentlyContinue | Remove-Item
+    & $iscc /Q "/DAppVersion=$version" "/DSourceDir=$dist" (Join-Path $root 'installer\LibraryDisplay.iss')
+    if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed ($LASTEXITCODE)" }
+    $setup = Join-Path $root "dist\LibraryDisplaySetup-$version.exe"
+    "Installer: $setup ($([math]::Round((Get-Item $setup).Length / 1MB)) MB)"
+}
 
 if (-not $Install) { return }
 

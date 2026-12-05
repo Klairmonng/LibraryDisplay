@@ -80,6 +80,24 @@ from the editor (Editor → Manage Export Templates → Download) or from the of
 - Shortcuts: Start menu → Library Display (the Display), Library Display Manager (`-- --manager`), and a desktop
   shortcut. Options go after `--`, e.g. `LibraryDisplay.exe -- --demo --windowed`.
 - Reinstalling: quit the Display from the tray and close the Manager first (the script refuses otherwise).
+
+### Installer for other people
+
+```powershell
+winget install JRSoftware.InnoSetup --scope user   # once
+.\tools\package.ps1 -Installer                    # → dist\LibraryDisplaySetup-<version>.exe (~53 MB, ~50 s)
+```
+
+- Script: `installer/LibraryDisplay.iss` (Inno Setup 6). Version comes from `application/product_version` in
+  `game/export_presets.cfg`; bump it there for a new release. Keep `AppId` unchanged so new versions upgrade in place.
+- Per-user install, no admin: `%LOCALAPPDATA%\Programs\LibraryDisplay\` (same folder as `-Install`), Start menu
+  "Library Display" + "Library Display Manager", optional desktop icon, "Start Library Display" at the end.
+  Running apps are closed by the installer (Restart Manager) before files are replaced.
+- Uninstall (Settings → Apps) removes the program, shortcuts and the Start-with-Windows value; the library in
+  `%LOCALAPPDATA%\LibraryDisplay\` stays.
+- Silent: `LibraryDisplaySetup-<version>.exe /VERYSILENT /SUPPRESSMSGBOXES` (add `/TASKS=desktopicon` for the icon).
+- Not code-signed: SmartScreen warns on first run ("More info → Run anyway").
+- `installer/icon.ico` is built from `game/assets/icon.png` by `tools/make-icon.ps1`.
 - Uninstall: delete `%LOCALAPPDATA%\Programs\LibraryDisplay\`, the Start menu folder "Library Display" and the
   desktop shortcut; untick Settings → Start with Windows first (or delete the `LibraryDisplay` value under
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`). Your books stay in `%LOCALAPPDATA%\LibraryDisplay\`.

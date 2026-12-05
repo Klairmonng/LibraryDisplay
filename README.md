@@ -18,6 +18,16 @@ and adds **Library Display** and **Library Display Manager** to the Start menu p
 Display from the shortcut; everything else is in its tray icon (Find a book, Add or edit books, Mood, Pause, Quit).
 Needs the export templates once: see [docs/setup.md](docs/setup.md#build-the-app).
 
+To give it to someone else, build the installer and send them `dist\LibraryDisplaySetup-<version>.exe` (~53 MB):
+
+```powershell
+.\tools\package.ps1 -Installer
+```
+
+They run it (no admin rights needed; Windows 10/11 64-bit). It is not code-signed, so Windows shows "Windows
+protected your PC" the first time: **More info → Run anyway**. Their books, settings and Google key are their own;
+uninstall from Settings → Apps (their library folder is kept).
+
 ## Quick start (from source)
 
 Needs the .NET 10 SDK and Godot 4.7.2 .NET (full install steps: [docs/setup.md](docs/setup.md)).
