@@ -24,6 +24,16 @@ public struct RECT
 }
 
 [StructLayout(LayoutKind.Sequential)]
+public unsafe struct MONITORINFOEXW
+{
+    public uint Size;
+    public RECT Monitor;
+    public RECT Work;
+    public uint Flags;
+    public fixed char Device[32];
+}
+
+[StructLayout(LayoutKind.Sequential)]
 public struct MSLLHOOKSTRUCT
 {
     public POINT Pt;
@@ -90,6 +100,12 @@ internal static unsafe partial class User32
     [LibraryImport(Dll)]
     public static partial nint GetParent(nint hwnd);
 
+    /// <summary>DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2: physical pixels on every monitor.</summary>
+    public const nint DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4;
+
+    [LibraryImport(Dll)]
+    public static partial nint SetThreadDpiAwarenessContext(nint context);
+
     [LibraryImport(Dll, EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
     public static partial nint GetWindowLongPtr(nint hwnd, int index);
 
@@ -148,9 +164,42 @@ internal static unsafe partial class User32
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool IsWindow(nint hwnd);
 
+    [LibraryImport(Dll)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool IsWindowVisible(nint hwnd);
+
+    public const uint WM_HOTKEY = 0x0312;
+    public const uint MOD_NOREPEAT = 0x4000;
+
+    [LibraryImport(Dll, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool RegisterHotKey(nint hwnd, int id, uint modifiers, uint vk);
+
+    [LibraryImport(Dll, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool UnregisterHotKey(nint hwnd, int id);
+
+    [LibraryImport(Dll, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetWindowRect(nint hwnd, out RECT rect);
+
+    [LibraryImport(Dll)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool EnumChildWindows(nint parent, delegate* unmanaged<nint, nint, int> callback, nint lParam);
+
     [LibraryImport(Dll, EntryPoint = "SystemParametersInfoW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool SystemParametersInfo(uint action, uint param, char* value, uint winIni);
+
+    public const uint MONITORINFOF_PRIMARY = 0x1;
+
+    [LibraryImport(Dll)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool EnumDisplayMonitors(nint hdc, nint clip, delegate* unmanaged<nint, nint, RECT*, nint, int> callback, nint data);
+
+    [LibraryImport(Dll, EntryPoint = "GetMonitorInfoW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetMonitorInfo(nint monitor, MONITORINFOEXW* info);
 
     [LibraryImport(Dll, EntryPoint = "keybd_event")]
     public static partial void KeybdEvent(byte vk, byte scan, uint flags, nuint extraInfo);

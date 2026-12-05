@@ -35,6 +35,14 @@ public sealed record SettingsChangedMessage : IpcMessage
     public override string Type => TypeName;
 }
 
+/// <summary><c>{"type":"genres-changed"}</c> — Manager → Display: genres were added, renamed, reordered or deleted.</summary>
+public sealed record GenresChangedMessage : IpcMessage
+{
+    public const string TypeName = "genres-changed";
+
+    public override string Type => TypeName;
+}
+
 /// <summary>Encoding and strict, schema-checked decoding of pipe messages (spec §8: size-limited, schema-checked).</summary>
 public static class IpcCodec
 {
@@ -97,6 +105,8 @@ public static class IpcCodec
                     return null;
                 case SettingsChangedMessage.TypeName:
                     return new SettingsChangedMessage();
+                case GenresChangedMessage.TypeName:
+                    return new GenresChangedMessage();
                 default:
                     return null; // unknown types are ignored (forward compatibility)
             }

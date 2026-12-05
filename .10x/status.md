@@ -1,8 +1,8 @@
 # Project Status — libraryDisplay
 
 **Feature:** `library-display` (v1)
-**Current phase:** Phase 4 — Implementation: M0–M2 built; M2 checkpoint changes (T2.9–T2.12) built, second checkpoint pending
-**Last updated:** 2026-12-04
+**Current phase:** Phase 4 — Implementation: M0–M3 merged; M4 Manager (T4.1–T4.7) built, user checkpoint pending
+**Last updated:** 2026-12-05
 
 ## Phase tracker
 
@@ -12,7 +12,7 @@
 | 1. Strategy | Done: build verdict, stack, user stories, success criteria |
 | 2. Design (ADRs) | Done: ADR-001..004, architect + staff-engineer decisions |
 | 3. Planning | Done: task list below |
-| 4. Implementation | In progress: M0 + M1 done; M2 built 2026-12-04, checkpoint feedback implemented (spread, decorations, manual order, focus view, readable spines) |
+| 4. Implementation | In progress: M0–M3 done; M4 Manager built 2026-12-05, checkpoint pending |
 | 5. Verification | Not started |
 | 6. Delivery | Not started |
 
@@ -32,9 +32,9 @@
 
 ## Blockers
 
-- M2 second checkpoint: user to try the focus view, drag-to-reorder and decorations (screenshots + `--demo --windowed`).
+- M4 checkpoint: user to add real EN + BG books in the Manager and watch the Display.
 - User OK needed to download Sofia Sans + PT Serif (SIL OFL) into `game/assets/fonts/`.
-- Google Books key from the user still wanted before T4.2 (T1.9 used hand-built fixtures).
+- Google Books key from the user still wanted (Settings page field ready; Open Library only until then).
 
 ## Task list (detail: `decisions/engineering-manager/library-display.md`)
 

@@ -31,6 +31,9 @@ public sealed record AppArguments
     /// <summary>Normal resizable window instead of covering the chosen monitor.</summary>
     public bool Windowed { get; init; }
 
+    /// <summary><c>--wallpaper</c>: embed behind the desktop icons whatever Settings says (for trying it out).</summary>
+    public bool Wallpaper { get; init; }
+
     /// <summary>Screenshot scenario such as "idle", "mood-dusk", "last", "multi", "empty".</summary>
     public string Scenario { get; init; } = "idle";
 
@@ -100,6 +103,10 @@ public sealed record AppArguments
                     break;
                 case "WINDOWED":
                     result = result with { Windowed = true };
+                    consumedNext = false;
+                    break;
+                case "WALLPAPER":
+                    result = result with { Wallpaper = true };
                     consumedNext = false;
                     break;
                 default:

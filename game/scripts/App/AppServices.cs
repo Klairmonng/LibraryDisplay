@@ -102,6 +102,7 @@ public static class AppServices
         "multi" => "multi",
         "empty" => "empty",
         "drag" or "drag-hold" => "drag", // writes a manual order: kept apart from the other scenarios' library
+        "manager-save" => "manager", // really saves a book
         _ => "demo",
     };
 

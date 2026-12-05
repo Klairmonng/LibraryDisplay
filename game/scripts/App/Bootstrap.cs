@@ -2,6 +2,8 @@ using Godot;
 using LibraryDisplay.Core.Domain;
 using LibraryDisplay.Core.Infrastructure;
 using LibraryDisplay.Core.Storage;
+using LibraryDisplay.Game.Desktop;
+using LibraryDisplay.Game.Manager;
 using LibraryDisplay.Game.Scene;
 using LibraryDisplay.Game.Tools;
 using Microsoft.Extensions.Logging;
@@ -15,6 +17,8 @@ namespace LibraryDisplay.Game.App;
 public partial class Bootstrap : Node
 {
     private ILogger? _log;
+    private LibraryScene? _scene;
+    private WallpaperSession? _wallpaper;
 
     public override async void _Ready()
     {
@@ -37,8 +41,13 @@ public partial class Bootstrap : Node
             switch (arguments.Mode)
             {
                 case AppMode.Manager:
+                    StartManager();
+                    return;
+                case AppMode.Screenshot when ManagerScreenshotRunner.IsManagerScenario(arguments.Scenario):
+                    await StartManagerScreenshotAsync(arguments);
+                    return;
                 case AppMode.Search:
-                    _log.LogWarning("{Mode} arrives in a later milestone (M4/M3); nothing to show yet.", arguments.Mode);
+                    _log.LogWarning("{Mode} arrives in a later milestone (M5); nothing to show yet.", arguments.Mode);
                     OS.Alert($"The {arguments.Mode} window is not built yet.", "Library Display");
                     GetTree().Quit();
                     return;
@@ -64,6 +73,11 @@ public partial class Bootstrap : Node
     {
         if (what == NotificationWMCloseRequest || what == NotificationPredelete)
         {
+            if (AppServices.Arguments.Mode == AppMode.Manager)
+            {
+                ManagerInstance.Release();
+            }
+
             AppServices.Shutdown();
         }
     }
@@ -71,13 +85,33 @@ public partial class Bootstrap : Node
     private async Task StartDisplayAsync(AppArguments arguments)
     {
         AppServices.OpenLibrary();
-        PlaceDisplayWindow(arguments);
+        PlaceDisplayWindow(DisplayPlacement.Choose(arguments, AppServices.Settings) == WindowPlacement.Windowed);
         Engine.MaxFps = AppServices.Settings.MaxFpsWhileAnimating;
 
-        var scene = new LibraryScene { Name = "LibraryScene" };
-        AddChild(scene);
-        await scene.BuildAsync(new LibraryOptions());
-        _log?.LogInformation("Display ready: {Books} books in {Units} bookcase units", scene.BookCount, scene.UnitCount);
+        await RebuildSceneAsync(new LibraryOptions());
+        _log?.LogInformation("Display ready: {Books} books in {Units} bookcase units", _scene!.BookCount, _scene.UnitCount);
+
+        var link = new DisplayLink();
+        AddChild(link);
+        var hotkey = new SearchHotkey();
+        AddChild(hotkey);
+        hotkey.Setup(() => _scene, () => _wallpaper?.IsEmbedded == true);
+        link.Setup(() => _scene, RebuildSceneAsync, () => _ = PlaceAsync(arguments), hotkey.Apply);
+        await PlaceAsync(arguments);
+    }
+
+    /// <summary>Replaces the library scene (first build, and after Manager changes).</summary>
+    private async Task RebuildSceneAsync(LibraryOptions options)
+    {
+        if (_scene is not null)
+        {
+            RemoveChild(_scene);
+            _scene.QueueFree();
+        }
+
+        _scene = new LibraryScene { Name = "LibraryScene" };
+        AddChild(_scene);
+        await _scene.BuildAsync(options);
     }
 
     private async Task StartScreenshotAsync(AppArguments arguments)
@@ -101,11 +135,92 @@ public partial class Bootstrap : Node
         GetTree().Quit(exitCode);
     }
 
-    private static void PlaceDisplayWindow(AppArguments arguments)
+    /// <summary>The Manager window (spec §2.1): one per user; a second launch focuses the first.</summary>
+    private void StartManager()
+    {
+        if (!ManagerInstance.TryAcquire())
+        {
+            _log?.LogInformation("Manager already running; focusing it: {Found}", ManagerInstance.FocusExisting());
+            GetTree().Quit();
+            return;
+        }
+
+        AppServices.OpenLibrary();
+        var window = GetWindow();
+        window.Title = ManagerInstance.WindowTitle;
+        window.Borderless = false;
+        window.MinSize = new Vector2I(1100, 700);
+        var screen = DisplayServer.GetPrimaryScreen();
+        var usable = DisplayServer.ScreenGetUsableRect(screen);
+        window.Size = new Vector2I(Math.Min(1440, usable.Size.X - 40), Math.Min(920, usable.Size.Y - 40));
+        window.Position = usable.Position + ((usable.Size - window.Size) / 2);
+        Engine.MaxFps = 60;
+
+        var root = new ManagerRoot();
+        AddChild(root);
+        root.Setup(offline: false);
+        _log?.LogInformation("Manager ready: {Books} books, catalogue {Catalogue}", root.Context.Editor.Books.GetAll().Count,
+            root.Context.Catalogue.HasGoogle ? "Open Library + Google Books" : "Open Library");
+    }
+
+    private async Task StartManagerScreenshotAsync(AppArguments arguments)
+    {
+        AppServices.OpenLibrary();
+        var window = GetWindow();
+        window.ContentScaleMode = Window.ContentScaleModeEnum.Viewport;
+        window.ContentScaleAspect = Window.ContentScaleAspectEnum.Ignore;
+        window.ContentScaleSize = ManagerScreenshotRunner.OutputSize;
+        window.Size = ManagerScreenshotRunner.OutputSize / 2;
+        window.Title = "Library Display — Manager screenshot";
+
+        var root = new ManagerRoot();
+        AddChild(root);
+        root.Setup(offline: true);
+        var runner = new ManagerScreenshotRunner { Name = "ManagerScreenshotRunner" };
+        AddChild(runner);
+        var exitCode = await runner.RunAsync(root, arguments.Scenario, arguments.OutPath);
+        GetTree().Quit(exitCode);
+    }
+
+    /// <summary>Windowed, borderless over the chosen monitor, or embedded behind its desktop icons (settings / arguments).</summary>
+    private async Task PlaceAsync(AppArguments arguments)
+    {
+        var placement = DisplayPlacement.Choose(arguments, AppServices.Settings);
+        if (placement != WindowPlacement.Wallpaper)
+        {
+            _wallpaper?.Leave();
+            PlaceDisplayWindow(placement == WindowPlacement.Windowed);
+            return;
+        }
+
+        var monitor = MonitorList.Resolve(AppServices.Settings, physical: true);
+        if (monitor is null)
+        {
+            _log?.LogWarning("Wallpaper: no monitor found; staying a window");
+            PlaceDisplayWindow(windowed: false);
+            return;
+        }
+
+        if (_wallpaper is null)
+        {
+            _wallpaper = new WallpaperSession();
+            _wallpaper.Setup(AppServices.Logger<WallpaperSession>());
+            AddChild(_wallpaper);
+        }
+
+        if (!_wallpaper.IsEmbedded)
+        {
+            PlaceDisplayWindow(windowed: false);
+        }
+
+        await _wallpaper.EnterAsync(monitor.Bounds);
+    }
+
+    private static void PlaceDisplayWindow(bool windowed)
     {
         var window = ((SceneTree)Engine.GetMainLoop()).Root;
         window.Title = "Library Display";
-        if (arguments.Windowed)
+        if (windowed)
         {
             window.Borderless = false;
             window.Size = new Vector2I(1600, 900);
@@ -114,15 +229,19 @@ public partial class Bootstrap : Node
             return;
         }
 
-        // Until wallpaper embedding lands (M5): borderless over the secondary monitor when there is one.
-        var target = 0;
-        var primary = DisplayServer.GetPrimaryScreen();
-        for (var i = 0; i < DisplayServer.GetScreenCount(); i++)
+        // Borderless over the chosen monitor (settings; default the first non-primary one, spec §6.1). Wallpaper
+        // mode starts from here and then embeds the window behind the icons.
+        var target = MonitorList.Resolve(AppServices.Settings) is { } monitor ? MonitorList.GodotScreenOf(monitor) : -1;
+        if (target < 0)
         {
-            if (i != primary)
+            target = DisplayServer.GetPrimaryScreen();
+            for (var i = 0; i < DisplayServer.GetScreenCount(); i++)
             {
-                target = i;
-                break;
+                if (i != DisplayServer.GetPrimaryScreen())
+                {
+                    target = i;
+                    break;
+                }
             }
         }
 

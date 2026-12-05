@@ -16,7 +16,7 @@ public enum ForwardedMouseKind
     Wheel,
 }
 
-/// <summary>A mouse event captured over the desktop, in pixels local to the wallpaper monitor.</summary>
+/// <summary>A mouse event captured over the desktop, in physical pixels local to the wallpaper monitor.</summary>
 public readonly record struct ForwardedMouseEvent(ForwardedMouseKind Kind, int X, int Y, int WheelDelta);
 
 /// <summary>
@@ -84,6 +84,7 @@ public sealed unsafe class MouseForwarder : IDisposable
     private void HookThread()
     {
         _threadId = Kernel32.GetCurrentThreadId();
+        User32.SetThreadDpiAwarenessContext(User32.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); // hook points are physical
         _hook = User32.SetWindowsHookEx(User32.WH_MOUSE_LL, &HookProc, Kernel32.GetModuleHandle(null), 0);
         if (_hook == 0)
         {

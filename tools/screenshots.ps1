@@ -23,7 +23,7 @@ foreach ($scenario in $Scenarios) {
     $png = Join-Path $out "$scenario.png"
     $ErrorActionPreference = 'Continue' # Godot writes errors to stderr; report them, do not stop
     & $godot --path (Join-Path $root 'game') -- --screenshot $scenario --out $png 2>&1 |
-        Select-String 'SCREENSHOT|CLICK|DRAG|DROP|HOVER|PULL|INSPECT|OPEN|SEARCH|TRAVEL|ERR|WRN|Exception' | ForEach-Object { $_.Line }
+        Select-String 'SCREENSHOT|CLICK|DRAG|DROP|HOVER|PULL|INSPECT|OPEN|SEARCH|TRAVEL|EDITIONS|CONFIRM|SAVE|ERR|WRN|Exception' | ForEach-Object { $_.Line }
     if ($LASTEXITCODE -ne 0) { $failed += $scenario }
     $ErrorActionPreference = 'Stop'
 }

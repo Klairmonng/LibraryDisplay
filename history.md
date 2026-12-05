@@ -1,6 +1,16 @@
 # History
 (newest first)
 
+## 2026-12-05: M4 Manager built (T4.1–T4.7)
+- Did: Core `src/LibraryDisplay.Core/Editing/{BookDraft,CoverChoices,CoverRules,CoverDownloader,LibraryFilter,GenreRules,LibraryEditor}.cs`, `Ipc/{PipeClient,PipeServer}.cs`, `GenresChangedMessage`; 557 tests.
+- Did: Godot `game/scripts/Manager/*` (ManagerRoot, Search/FormatEdition/Confirm/LibraryList/Genres/Settings pages, ImageImport, ThumbnailLoader, Ui, ManagerTheme), `App/DisplayLink.cs`, `Desktop/{MonitorList,ManagerInstance}.cs`, `Tools/ManagerScreenshotRunner.cs`. Commits 4fa86ad, d172812, f35ae4d + polish.
+- Decided: one ConfirmPage for catalogue add, manual entry and edit, so validation and cover handling exist once.
+- Decided: Display queues pipe messages and applies them only when idle (no book out, trip, drag or search); mood changes apply in place, other changes rebuild on the current genre (new book: its genre).
+- Decided: cover grid ranks the work's own title + preferred language first (Cyrillic title → bg), so "O Hobbit"/"Der Hobbit" sink.
+- Tried, didn't work: OptionButton item id -1 for "All…" → Godot treats -1 as auto-assign; sentinel 1000.
+- Learned: `PipeClient` must treat IOException ("pipe is being closed") as not delivered; tests wait on a `connected` task instead of timing.
+- Learned: `dotnet test --nologo` fails under Microsoft Testing Platform.
+
 ## 2026-12-05: M3 interaction, search and travel built
 - Did: Core `src/LibraryDisplay.Core/Interaction/{InteractionMachine,InspectTurn,SummaryPage}.cs` + `Core.Tests/Interaction/InteractionTests.cs` (479 tests).
 - Did: Godot `game/scripts/Interaction/{InteractionController,TravelDirector}.cs`, `Search/SearchPopup.cs`, `Scene/{OutlineGlow,PageRenderer}.cs`; hooks in `LibraryScene` (hover, inspect press, search, travel), `CarouselRig` (Locked, ShowHeight, SetTravelX/FinishTravel, HudHalfExtents), `BookNode` (glow, hinge, page), `HudButton` (SetText, BottomRight/Free).

@@ -55,6 +55,16 @@ public sealed class ShelfOrderRepository(LibraryDatabase database)
         transaction.Commit();
     }
 
+    /// <summary>Forgets one book's slot (it moved to another genre: there it goes to the end of the arrangement).</summary>
+    public void RemoveBook(long bookId)
+    {
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM shelf_positions WHERE book_id = $book";
+        command.Parameters.AddWithValue("$book", bookId);
+        command.ExecuteNonQuery();
+    }
+
     /// <summary>Back to colour order: the genre's rows are removed and the mode is rainbow.</summary>
     public void ResetGenre(long genreId)
     {

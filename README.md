@@ -1,0 +1,44 @@
+# Library Display
+
+Your own books as a cozy 3D library on your second monitor: genre bookcases in a sliding carousel, spines out,
+ordered by spine colour. Click a book to pull it out, turn it, and open it to read the summary. A separate
+**Manager** window adds and edits books from Open Library, Google Books or by hand, in any language (Bulgarian
+included).
+
+Windows 10/11 · Godot 4.7.2 .NET · C# / .NET 10 · SQLite
+
+## Quick start
+
+Needs the .NET 10 SDK and Godot 4.7.2 .NET (full install steps: [docs/setup.md](docs/setup.md)).
+
+```powershell
+dotnet build game/LibraryDisplay.csproj
+$godot = "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\GodotEngine.GodotEngine.Mono_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe"
+& $godot --path game -- --demo --windowed      # the Display, with sample books
+& $godot --path game -- --manager --demo       # the Manager, same sample library
+```
+
+Drop `--demo` to use your real library (`%LOCALAPPDATA%\LibraryDisplay\`). Use `--wallpaper` instead of `--windowed` to
+put the library behind the desktop icons of your second monitor (quit with Ctrl+C; see
+[docs/commands.md](docs/commands.md#wallpaper-mode)).
+
+## Google Books API key (optional)
+
+Out of the box the Manager searches **Open Library**. A free Google Books key adds **Google Books**, which knows
+many more Bulgarian and recent books.
+
+1. In <https://console.cloud.google.com/>, create a project, then **APIs & Services → Library → Books API → Enable**.
+2. **APIs & Services → Credentials → Create credentials → API key**, and copy it (starts with `AIza`).
+   Recommended: restrict the key to the Books API.
+3. In the Manager, open **Settings → Google Books**, paste the key, click **Save key**.
+
+The key is stored encrypted for your Windows account (DPAPI) in `settings.json` and is never logged. Demo mode
+keeps its own settings, so save the key again there if you want it in `--demo`. Details and troubleshooting:
+[docs/google-books-key.md](docs/google-books-key.md).
+
+## Docs
+
+- [docs/setup.md](docs/setup.md): requirements, installers, first build and run, data folders
+- [docs/google-books-key.md](docs/google-books-key.md): creating, saving and troubleshooting the API key
+- [docs/commands.md](docs/commands.md): run options, tests, screenshot scenarios, logs, git workflow
+- Design spec and decisions: `.10x/specs/`, `.10x/adrs/`

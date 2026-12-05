@@ -30,7 +30,7 @@ public static class LibrarySearch
     {
         ArgumentNullException.ThrowIfNull(books);
         ArgumentNullException.ThrowIfNull(genres);
-        var query = new Searchable(text);
+        var query = new SearchableText(text);
         if (query.IsEmpty || maxResults <= 0)
         {
             return [];
@@ -42,7 +42,7 @@ public static class LibrarySearch
 
         foreach (var genre in genreList)
         {
-            if (new Searchable(genre.Name).Contains(query))
+            if (new SearchableText(genre.Name).Contains(query))
             {
                 results.Add((new SearchResult(SearchMatch.GenreName, genre, null), TextFolding.FoldWords(genre.Name)));
             }
@@ -71,9 +71,9 @@ public static class LibrarySearch
             .ToList();
     }
 
-    private static SearchMatch? MatchBook(Book book, Searchable query)
+    private static SearchMatch? MatchBook(Book book, SearchableText query)
     {
-        var title = new Searchable(book.Title);
+        var title = new SearchableText(book.Title);
         if (title.StartsWith(query))
         {
             return SearchMatch.TitleStart;
@@ -84,42 +84,17 @@ public static class LibrarySearch
             return SearchMatch.TitleWordStart;
         }
 
-        var authors = new Searchable(book.Authors);
+        var authors = new SearchableText(book.Authors);
         if (authors.WordStartsWith(query))
         {
             return SearchMatch.AuthorWordStart;
         }
 
-        if (title.Contains(query) || authors.Contains(query) || new Searchable(book.Subtitle).Contains(query))
+        if (title.Contains(query) || authors.Contains(query) || new SearchableText(book.Subtitle).Contains(query))
         {
             return SearchMatch.Substring;
         }
 
         return null;
-    }
-
-    /// <summary>Text in two comparable forms: folded words, and the same transliterated to Latin.</summary>
-    private readonly struct Searchable
-    {
-        private readonly string _folded;
-        private readonly string _latin;
-
-        public Searchable(string? text)
-        {
-            _folded = TextFolding.FoldWords(text);
-            _latin = Transliterator.ToLatin(_folded);
-        }
-
-        public bool IsEmpty => _folded.Length == 0;
-
-        public bool StartsWith(Searchable q) =>
-            _folded.StartsWith(q._folded, StringComparison.Ordinal) || _latin.StartsWith(q._latin, StringComparison.Ordinal);
-
-        public bool WordStartsWith(Searchable q) =>
-            (" " + _folded).Contains(" " + q._folded, StringComparison.Ordinal) ||
-            (" " + _latin).Contains(" " + q._latin, StringComparison.Ordinal);
-
-        public bool Contains(Searchable q) =>
-            _folded.Contains(q._folded, StringComparison.Ordinal) || _latin.Contains(q._latin, StringComparison.Ordinal);
     }
 }
