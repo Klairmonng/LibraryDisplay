@@ -141,7 +141,7 @@ public partial class SettingsPage : ManagerPage
         _battery.Toggled += _ => Changed();
         Ui.AddField(form, "Battery", _battery);
         column.AddChild(Ui.Label(
-            "Monitor and Show as apply at once. See-through backgrounds, the find-a-book key, startup and battery pausing arrive with the desktop integration (M5).",
+            "Monitor, Show as and the find-a-book key apply at once. See-through backgrounds, startup and battery pausing arrive with the desktop integration (M5).",
             "Muted", wrap: true));
         return panel;
     }

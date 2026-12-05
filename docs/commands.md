@@ -25,7 +25,9 @@ idle (no book pulled out, no trip, no drag, search closed).
 
 - The library is drawn behind the desktop icons of the chosen monitor; icons stay on top and keep working.
   Clicks, drags and the wheel on bare desktop reach the library (a click on an icon reaches both).
-- Keyboard shortcuts (Ctrl+F, `/`, Esc) don't reach it: the desktop has the focus. Right-click puts a book back.
+- Keys pressed on the desktop don't reach it (the desktop has the focus), so Ctrl+F and `/` don't work there.
+  **Ctrl+Alt+F** (Settings → Find-a-book key) works from anywhere: it opens the search box on the Display's
+  monitor with the keyboard in it; Esc closes it. Right-click puts a book back.
 - No title bar or taskbar button yet (tray icon is M5). **Quit with Ctrl+C in the console**, or switch
   Settings → Show as to "Window" in the Manager; both put the normal wallpaper back.
 - Killed instead (debugger Stop, `Stop-Process`, crash)? The last frame stays behind the icons until you run

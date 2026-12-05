@@ -93,7 +93,10 @@ public partial class Bootstrap : Node
 
         var link = new DisplayLink();
         AddChild(link);
-        link.Setup(() => _scene, RebuildSceneAsync, () => _ = PlaceAsync(arguments));
+        var hotkey = new SearchHotkey();
+        AddChild(hotkey);
+        hotkey.Setup(() => _scene, () => _wallpaper?.IsEmbedded == true);
+        link.Setup(() => _scene, RebuildSceneAsync, () => _ = PlaceAsync(arguments), hotkey.Apply);
         await PlaceAsync(arguments);
     }
 

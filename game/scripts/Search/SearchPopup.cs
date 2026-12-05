@@ -113,6 +113,29 @@ public partial class SearchPopup : Window
         _selectedRow.BgColor = new Color(accent, 0.22f);
     }
 
+    /// <summary>
+    /// Wallpaper mode: the Display window is a child of the desktop, so the pop-up cannot be owned by it; it becomes
+    /// a free "always on top" window instead. Only changed while hidden (Godot refuses on-top + transient).
+    /// </summary>
+    public void SetDesktopMode(bool desktop)
+    {
+        if (Visible || desktop == !Transient)
+        {
+            return;
+        }
+
+        if (desktop)
+        {
+            Transient = false;
+            AlwaysOnTop = true;
+        }
+        else
+        {
+            AlwaysOnTop = false;
+            Transient = true;
+        }
+    }
+
     /// <summary>Opens at the top-centre of <paramref name="area"/> (the Display's monitor or window, screen pixels).</summary>
     public void Open(Rect2I area)
     {

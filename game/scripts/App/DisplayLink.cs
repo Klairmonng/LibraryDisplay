@@ -22,12 +22,14 @@ public partial class DisplayLink : Node
     private Func<LibraryScene?> _scene = null!;
     private Func<LibraryOptions, Task> _rebuild = null!;
     private Action _placeWindow = null!;
+    private Action? _settingsApplied;
     private bool _rebuildPending;
     private long? _focusBook;
     private bool _busy;
 
-    public void Setup(Func<LibraryScene?> scene, Func<LibraryOptions, Task> rebuild, Action placeWindow)
+    public void Setup(Func<LibraryScene?> scene, Func<LibraryOptions, Task> rebuild, Action placeWindow, Action? settingsApplied = null)
     {
+        _settingsApplied = settingsApplied;
         _log = AppServices.Logger<DisplayLink>();
         _scene = scene;
         _rebuild = rebuild;
@@ -139,6 +141,7 @@ public partial class DisplayLink : Node
         }
 
         Engine.MaxFps = after.MaxFpsWhileAnimating;
+        _settingsApplied?.Invoke();
     }
 
     private bool SceneIdle()

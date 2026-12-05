@@ -595,17 +595,25 @@ public partial class LibraryScene : Node3D, IBookShelfHost
     // ── Search and travel (spec §3.8) ──────────────────────────────────────────────────────────────────────
 
     /// <summary>Opens the pop-up search box at the top-centre of the Display window.</summary>
-    public void OpenSearch()
+    public void OpenSearch() => OpenSearch(null);
+
+    /// <summary>
+    /// Opens the pop-up search box at the top-centre of <paramref name="area"/> (screen pixels; default the Display
+    /// window). Wallpaper mode passes its monitor, because an embedded window has no screen position of its own.
+    /// </summary>
+    /// <returns>False when a book animation or trip is running (no queued actions).</returns>
+    public bool OpenSearch(Rect2I? area)
     {
         if (_carousel.Count == 0 || _interaction.Busy)
         {
-            return;
+            return false;
         }
 
         ClearHover(snap: false);
         var window = GetWindow();
         _search.SetAccent(Accent);
-        _search.Open(new Rect2I(window.Position, window.Size));
+        _search.Open(area ?? new Rect2I(window.Position, window.Size));
+        return true;
     }
 
     /// <summary>Only genres with books are on screen, so only those are offered.</summary>
