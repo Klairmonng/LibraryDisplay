@@ -11,7 +11,7 @@ if (-not $Scenarios) {
                  'multi', 'last', 'empty', 'glide', 'click-sign',
                  'mood-midnight', 'mood-dusk', 'mood-forest', 'mood-ember', 'mood-slate',
                  'hover', 'pull-mid', 'inspect', 'inspect-turned', 'open', 'open-kindle', 'open-audio',
-                 'search', 'travel', 'travel-arrive'
+                 'search', 'travel', 'travel-arrive', 'seethrough', 'seethrough-wallpaper'
 }
 
 $out = Join-Path $root 'screenshots'

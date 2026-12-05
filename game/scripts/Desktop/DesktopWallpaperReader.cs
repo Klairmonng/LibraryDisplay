@@ -21,7 +21,8 @@ public static class DesktopWallpaperReader
 {
     private static readonly Guid ClsidDesktopWallpaper = new("C2CF3110-460E-4fc1-B9D0-8A1C0C9CC4BD");
 
-    public static (IReadOnlyList<MonitorWallpaper> Monitors, WallpaperPosition Position) Read()
+    /// <summary>Wallpaper per monitor, how it is fitted, and the desktop colour around a fitted/centred image (0x00BBGGRR).</summary>
+    public static (IReadOnlyList<MonitorWallpaper> Monitors, WallpaperPosition Position, uint BackgroundColor) Read()
     {
         var type = Type.GetTypeFromCLSID(ClsidDesktopWallpaper, throwOnError: true)!;
         var wallpaper = (IDesktopWallpaper)Activator.CreateInstance(type)!;
@@ -37,7 +38,7 @@ public static class DesktopWallpaperReader
                 result.Add(new MonitorWallpaper(id, rect, path));
             }
 
-            return (result, wallpaper.GetPosition());
+            return (result, wallpaper.GetPosition(), wallpaper.GetBackgroundColor());
         }
         finally
         {

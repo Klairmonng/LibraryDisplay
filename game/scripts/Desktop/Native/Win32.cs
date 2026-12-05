@@ -204,6 +204,24 @@ internal static unsafe partial class User32
     [LibraryImport(Dll, EntryPoint = "keybd_event")]
     public static partial void KeybdEvent(byte vk, byte scan, uint flags, nuint extraInfo);
 
+    public const uint DESKTOP_READOBJECTS = 0x0001;
+    public const int UOI_NAME = 2;
+
+    [LibraryImport(Dll, SetLastError = true)]
+    public static partial nint OpenInputDesktop(uint flags, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint desiredAccess);
+
+    [LibraryImport(Dll)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool CloseDesktop(nint desktop);
+
+    [LibraryImport(Dll, EntryPoint = "GetUserObjectInformationW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetUserObjectInformation(nint handle, int index, char* info, uint length, out uint needed);
+
+    [LibraryImport(Dll)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool IsIconic(nint hwnd);
+
     /// <summary>Class name of a window, or an empty string.</summary>
     public static string ClassNameOf(nint hwnd)
     {
@@ -218,8 +236,33 @@ internal static unsafe partial class User32
     }
 }
 
+[StructLayout(LayoutKind.Sequential)]
+public struct SYSTEM_POWER_STATUS
+{
+    /// <summary>0 = on battery, 1 = on AC, 255 = unknown.</summary>
+    public byte ACLineStatus;
+    public byte BatteryFlag;
+    public byte BatteryLifePercent;
+    public byte SystemStatusFlag;
+    public uint BatteryLifeTime;
+    public uint BatteryFullLifeTime;
+}
+
+internal static partial class Shell32
+{
+    /// <summary>QUERY_USER_NOTIFICATION_STATE: 1 = not present (locked, screen saver, other user).</summary>
+    public const int QUNS_NOT_PRESENT = 1;
+
+    [LibraryImport("shell32.dll")]
+    public static partial int SHQueryUserNotificationState(out int state);
+}
+
 internal static partial class Kernel32
 {
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS status);
+
     [LibraryImport("kernel32.dll")]
     public static partial uint GetCurrentThreadId();
 

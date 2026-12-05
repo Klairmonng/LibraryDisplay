@@ -318,7 +318,7 @@ public partial class SpikeRunner : Node3D
     {
         try
         {
-            var (monitors, position) = DesktopWallpaperReader.Read();
+            var (monitors, position, _) = DesktopWallpaperReader.Read();
             foreach (var m in monitors)
             {
                 Out($"RESULT wallpaper monitor={m.Rect} position={position} path=\"{m.ImagePath}\"");

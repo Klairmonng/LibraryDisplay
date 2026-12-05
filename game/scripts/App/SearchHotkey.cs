@@ -23,6 +23,7 @@ public partial class SearchHotkey : Node
         _scene = scene;
         _wallpaper = wallpaper;
         Name = "SearchHotkey";
+        ProcessMode = ProcessModeEnum.Always; // drains presses while paused instead of replaying them on resume
         Apply();
     }
 
@@ -54,7 +55,24 @@ public partial class SearchHotkey : Node
 
     public override void _Process(double delta)
     {
-        if (!_service.TakePress() || _scene() is not { } scene)
+        if (!_service.TakePress())
+        {
+            return;
+        }
+
+        if (GetTree().Paused)
+        {
+            _log.LogInformation("Find-a-book key ignored: the Display is paused");
+            return;
+        }
+
+        Open("Find-a-book key");
+    }
+
+    /// <summary>Opens the search pop-up on the Display's monitor with the keyboard focus (hotkey, tray).</summary>
+    public void Open(string source)
+    {
+        if (_scene() is not { } scene)
         {
             return;
         }
@@ -73,7 +91,7 @@ public partial class SearchHotkey : Node
         var handle = (nint)DisplayServer.WindowGetNativeHandle(DisplayServer.HandleType.WindowHandle, popup.GetWindowId());
         var how = ForegroundHelper.Bring(handle);
         popup.GrabFocus();
-        _log.LogInformation("Find-a-book key: search opened (focus {How})", how);
+        _log.LogInformation("{Source}: search opened (focus {How})", source, how);
     }
 
     public override void _ExitTree() => _service.Dispose();

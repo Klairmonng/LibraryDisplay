@@ -5,7 +5,7 @@ namespace LibraryDisplay.Game.Scene;
 
 /// <summary>
 /// Applies a mood (spec §3.9): background colour, accent (arrows, later the glow), light warmth and a vignette
-/// tinted by the mood. Solid background only in M2; see-through arrives with desktop integration (M5).
+/// tinted by the mood. The background style (solid or see-through, per mood) is drawn by <see cref="BackdropController"/>.
 /// </summary>
 public sealed class MoodController
 {
@@ -27,9 +27,11 @@ public sealed class MoodController
     private readonly DirectionalLight3D _fill;
     private readonly ShaderMaterial _vignette;
     private readonly CarouselRig _rig;
+    private readonly BackdropController _backdrop;
 
-    public MoodController(WorldEnvironment environment, DirectionalLight3D key, DirectionalLight3D fill, ColorRect vignette, CarouselRig rig)
+    public MoodController(WorldEnvironment environment, DirectionalLight3D key, DirectionalLight3D fill, ColorRect vignette, CarouselRig rig, BackdropController backdrop)
     {
+        _backdrop = backdrop;
         _environment = environment;
         _key = key;
         _fill = fill;
@@ -56,6 +58,7 @@ public sealed class MoodController
 
         _vignette.SetShaderParameter("tint", background.Darkened(0.65f));
         _rig.SetAccent(accent);
+        _backdrop.Apply(mood);
     }
 
     /// <summary>Key-light colour per mood: always warm, warmest for Ember, most neutral for Slate.</summary>

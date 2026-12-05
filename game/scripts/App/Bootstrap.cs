@@ -1,6 +1,7 @@
 using Godot;
 using LibraryDisplay.Core.Domain;
 using LibraryDisplay.Core.Infrastructure;
+using LibraryDisplay.Core.Settings;
 using LibraryDisplay.Core.Storage;
 using LibraryDisplay.Game.Desktop;
 using LibraryDisplay.Game.Manager;
@@ -19,6 +20,8 @@ public partial class Bootstrap : Node
     private ILogger? _log;
     private LibraryScene? _scene;
     private WallpaperSession? _wallpaper;
+    private PauseController? _pause;
+    private TrayMenu? _tray;
 
     public override async void _Ready()
     {
@@ -85,18 +88,33 @@ public partial class Bootstrap : Node
     private async Task StartDisplayAsync(AppArguments arguments)
     {
         AppServices.OpenLibrary();
-        PlaceDisplayWindow(DisplayPlacement.Choose(arguments, AppServices.Settings) == WindowPlacement.Windowed);
+        var placement = DisplayPlacement.Choose(arguments, AppServices.Settings);
+        AppServices.WallpaperMode = placement == WindowPlacement.Wallpaper; // see-through draws the wallpaper, not a transparent window
+        PlaceDisplayWindow(placement == WindowPlacement.Windowed);
         Engine.MaxFps = AppServices.Settings.MaxFpsWhileAnimating;
 
         await RebuildSceneAsync(new LibraryOptions());
         _log?.LogInformation("Display ready: {Books} books in {Units} bookcase units", _scene!.BookCount, _scene.UnitCount);
 
+        _pause = new PauseController();
+        AddChild(_pause);
         var link = new DisplayLink();
         AddChild(link);
         var hotkey = new SearchHotkey();
         AddChild(hotkey);
         hotkey.Setup(() => _scene, () => _wallpaper?.IsEmbedded == true);
-        link.Setup(() => _scene, RebuildSceneAsync, () => _ = PlaceAsync(arguments), hotkey.Apply);
+        _tray = new TrayMenu();
+        AddChild(_tray);
+        _tray.Setup(_pause, () => hotkey.Open("Tray"), SetMood, Quit);
+        link.Setup(() => _scene, RebuildSceneAsync, () => _ = PlaceAsync(arguments), () =>
+        {
+            hotkey.Apply();
+            SyncStartup();
+            _scene?.Backdrop.Refresh();
+            _tray.Refresh();
+            _pause.Check();
+        });
+        SyncStartup();
         await PlaceAsync(arguments);
     }
 
@@ -118,6 +136,12 @@ public partial class Bootstrap : Node
     {
         var scenario = ScreenshotScenario.Parse(arguments.Scenario);
         AppServices.OpenLibrary(s => scenario.Mood is { } mood ? s with { Mood = mood } : s);
+        if (scenario.Name.StartsWith("seethrough", StringComparison.Ordinal))
+        {
+            // seethrough = transparent window (PNG keeps the alpha); seethrough-wallpaper = this PC's wallpaper under the tint.
+            AppServices.Settings = AppServices.Settings.WithBackground(AppServices.Settings.Mood, new BackgroundSetting(BackgroundStyle.SeeThrough, 60));
+            AppServices.WallpaperMode = scenario.Name == "seethrough-wallpaper";
+        }
 
         // Render at the target size whatever the window size is.
         var window = GetWindow();
@@ -189,6 +213,7 @@ public partial class Bootstrap : Node
         if (placement != WindowPlacement.Wallpaper)
         {
             _wallpaper?.Leave();
+            SetWallpaperMode(false);
             PlaceDisplayWindow(placement == WindowPlacement.Windowed);
             return;
         }
@@ -197,9 +222,12 @@ public partial class Bootstrap : Node
         if (monitor is null)
         {
             _log?.LogWarning("Wallpaper: no monitor found; staying a window");
+            SetWallpaperMode(false);
             PlaceDisplayWindow(windowed: false);
             return;
         }
+
+        SetWallpaperMode(true); // an embedded window cannot be transparent: switch see-through to the drawn wallpaper first
 
         if (_wallpaper is null)
         {
@@ -213,7 +241,48 @@ public partial class Bootstrap : Node
             PlaceDisplayWindow(windowed: false);
         }
 
-        await _wallpaper.EnterAsync(monitor.Bounds);
+        if (!await _wallpaper.EnterAsync(monitor.Bounds))
+        {
+            SetWallpaperMode(false); // spec §6.1: embedding failed → window mode
+        }
+    }
+
+    private void SetWallpaperMode(bool wallpaper)
+    {
+        if (AppServices.WallpaperMode != wallpaper)
+        {
+            AppServices.WallpaperMode = wallpaper;
+            _scene?.Backdrop.Refresh();
+        }
+    }
+
+    /// <summary>Tray → Mood: saved to settings.json (the Manager shows it next time) and shown at once.</summary>
+    private void SetMood(MoodId mood)
+    {
+        var settings = AppServices.Settings with { Mood = mood };
+        AppServices.Settings = settings;
+        try
+        {
+            AppServices.SettingsStore?.Save(settings);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _log?.LogWarning(ex, "Mood {Mood} shown but not saved", mood);
+        }
+
+        _scene?.Mood.Apply(settings.ResolveMood());
+        _tray?.Refresh();
+        _log?.LogInformation("Tray: mood {Mood}", mood);
+    }
+
+    private void SyncStartup() =>
+        StartupSync.Apply(AppServices.Settings, skip: AppServices.IsDemo || AppServices.Arguments.DataRoot is not null, _log!);
+
+    /// <summary>Tray → Quit: leave the desktop (the normal wallpaper comes back) and exit.</summary>
+    private void Quit()
+    {
+        _wallpaper?.Leave();
+        GetTree().Quit();
     }
 
     private static void PlaceDisplayWindow(bool windowed)
