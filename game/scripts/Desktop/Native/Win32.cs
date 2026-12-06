@@ -106,6 +106,10 @@ internal static unsafe partial class User32
     [LibraryImport(Dll)]
     public static partial nint SetThreadDpiAwarenessContext(nint context);
 
+    /// <summary>The DPI Windows scales a system-DPI-aware app for: the main monitor's when the app started.</summary>
+    [LibraryImport(Dll)]
+    public static partial uint GetDpiForSystem();
+
     [LibraryImport(Dll, EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
     public static partial nint GetWindowLongPtr(nint hwnd, int index);
 

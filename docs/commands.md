@@ -36,6 +36,12 @@ The Display puts a small bookshelf icon in the notification area (it may hide un
   as a wallpaper, your Windows wallpaper for that monitor is drawn under the mood colour (re-read every 5
   minutes; if it can't be read, the solid colour is used).
 
+### Manager size (Settings → Manager → Text and button size)
+
+**Automatic** (default) follows the Windows display scale of the main monitor, so the Manager is readable on a
+200 % 4K screen; Windows resizes it when you drag it to a monitor with another scale. Pick 75–300 % to make text
+and buttons smaller or bigger; the window resizes with it at once.
+
 ### Start with Windows
 
 Settings → Start with Windows adds `LibraryDisplay` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
