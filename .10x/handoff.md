@@ -22,7 +22,6 @@
 
 ## Waiting on the user
 1. Merge PR #11; checklist results (Start with Windows, lock pause, installer, Defender).
-2. OK to download Sofia Sans + PT Serif (SIL OFL); Google Books key.
 
 ## Parked (user, after the main parts)
 - Visual quality: book mesh seams/see-through cover side, back covers, varied spine fonts, Blender-made bookcase and

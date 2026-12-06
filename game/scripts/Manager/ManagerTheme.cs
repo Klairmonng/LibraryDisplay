@@ -5,7 +5,7 @@ namespace LibraryDisplay.Game.Manager;
 
 /// <summary>
 /// The Manager's look: the Display's evening palette (charcoal, warm cream text, the mood accent) with the bundled
-/// fonts (system fallbacks until Sofia Sans / PT Serif are added). Type variations: <c>Heading</c>, <c>Subheading</c>,
+/// bundled Sofia Sans / PT Serif. Type variations: <c>Heading</c>, <c>Subheading</c>,
 /// <c>Muted</c>, <c>Warning</c>, <c>Error</c>, <c>PrimaryButton</c>, <c>DangerButton</c>, <c>NavButton</c>, <c>Card</c>, <c>Sidebar</c>.
 /// </summary>
 public static class ManagerTheme

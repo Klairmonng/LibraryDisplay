@@ -19,8 +19,6 @@
 - Bookcase: looks jagged and low quality; model a better one in Blender (Blender MCP available) and import it (e.g. glTF in `game/assets/models/`) instead of the procedural `BookcaseNode`
 - Decorations: same Blender quality pass; more variations per type; toggle each type in Settings (today only one `ShowDecorations` switch; `DecorationModels.cs`)
 ## Blocked / needs decision
-- User: OK to download Sofia Sans + PT Serif (SIL OFL) into `game/assets/fonts/`
-- User's free Google Books API key (Settings page field; Open Library only until then)
 ## Done (last session)
 - D3 Display memory under budget: 276 MB window / 287 MB wallpaper (dev), 260 / 268 MB exported, was 347–376 MB (QA report §7)
 - Covers only where the front faces open space (`ShelfLayout.FrontCoverFacingOpenSpace`, `LibraryScene.RefreshCoversAsync`)

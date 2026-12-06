@@ -33,8 +33,6 @@
 ## Blockers
 
 - User checklist: `decisions/qa/library-display.md` §6 (installer, tray menu, shortcuts, Manager size, reboot, lock pause, uninstall, Defender).
-- User OK needed to download Sofia Sans + PT Serif (SIL OFL) into `game/assets/fonts/`.
-- Google Books key from the user still wanted (Settings page field ready; Open Library only until then).
 
 ## Task list (detail: `decisions/engineering-manager/library-display.md`)
 

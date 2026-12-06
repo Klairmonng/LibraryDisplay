@@ -26,6 +26,10 @@ $ErrorActionPreference = 'Continue' # Godot writes progress to stderr
     Select-String 'ERROR|error|WARNING|Exception|export' | ForEach-Object { $_.Line }
 $ErrorActionPreference = 'Stop'
 if (-not (Test-Path $exe)) { throw "Export failed: $exe not written" }
+# The SIL OFL requires the licence to travel with the bundled fonts; Godot does not export .txt files.
+$licenses = Join-Path $dist 'licenses'
+New-Item -ItemType Directory -Force $licenses | Out-Null
+Copy-Item (Join-Path $root 'game\assets\fonts\OFL-*.txt') $licenses
 "Exported $exe ($([math]::Round((Get-ChildItem $dist -Recurse | Measure-Object Length -Sum).Sum / 1MB)) MB in $dist)"
 
 if ($Installer) {
