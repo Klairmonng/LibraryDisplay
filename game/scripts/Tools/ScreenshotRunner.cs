@@ -2,7 +2,9 @@
 using Godot;
 using LibraryDisplay.Core.Domain;
 using LibraryDisplay.Core.Interaction;
+using LibraryDisplay.Core.Layout;
 using LibraryDisplay.Core.Search;
+using LibraryDisplay.Core.Settings;
 using LibraryDisplay.Core.Storage;
 using LibraryDisplay.Game.App;
 using LibraryDisplay.Game.Scene;
@@ -13,12 +15,15 @@ namespace LibraryDisplay.Game.Tools;
 /// <summary>
 /// A screenshot scenario (spec В§9): which seeded library, mood and camera position to show.
 /// Names: idle, mood-&lt;midnight|dusk|forest|ember|slate&gt;, last, multi, empty, closeup, unit-&lt;n&gt;, genre-&lt;name&gt;,
-/// focus, focus-low, click-focus, drag-hold, drag, and M3: hover, pull-mid, inspect, inspect-turned, open,
-/// open-kindle, open-audio, search, travel, travel-arrive.
+/// focus, focus-low, click-focus, drag-hold, drag, M3: hover, pull-mid, inspect, inspect-turned, open,
+/// open-kindle, open-audio, search, travel, travel-arrive, and M7: style-&lt;classic|study|gothic|scifi|modern&gt;,
+/// align-&lt;left|right|center&gt;, sort-title.
 /// </summary>
 public sealed record ScreenshotScenario(string Name, LibraryOptions Options)
 {
     public MoodId? Mood => Options.Mood;
+
+    public Func<AppSettings, AppSettings>? AdjustSettings { get; init; }
 
     public static ScreenshotScenario Parse(string name)
     {
@@ -49,12 +54,30 @@ public sealed record ScreenshotScenario(string Name, LibraryOptions Options)
                 "hover" or "pull-mid" or "inspect" or "inspect-turned" or "open" or "open-audio" => options with { StartGenre = "Classics", Focus = true },
                 "open-kindle" or "search" => options with { StartGenre = "Fantasy", Focus = true },
                 "travel" or "travel-arrive" => options with { StartUnit = 0 },
+                "style-classic" or "style-study" or "align-left" or "align-right" or "align-center" or "sort-title" => options with { StartGenre = "Classics" },
+                "style-gothic" => options with { StartGenre = "Fantasy" },
+                "style-scifi" => options with { StartGenre = "Science Fiction" },
+                "style-modern" => options with { StartGenre = "Romance" },
                 _ => options,
             };
         }
 
-        return new ScreenshotScenario(name, options);
+        return new ScreenshotScenario(name, options) { AdjustSettings = SettingsFor(name) };
     }
+
+    private static Func<AppSettings, AppSettings>? SettingsFor(string name) => name switch
+    {
+        "style-classic" => s => s with { GlobalBookcaseStyle = BookcaseStyle.ClassicOak },
+        "style-study" => s => s with { GlobalBookcaseStyle = BookcaseStyle.DarkStudy },
+        "style-gothic" => s => s with { GlobalBookcaseStyle = BookcaseStyle.Gothic },
+        "style-scifi" => s => s with { GlobalBookcaseStyle = BookcaseStyle.SciFi },
+        "style-modern" => s => s with { GlobalBookcaseStyle = BookcaseStyle.Modern },
+        "align-left" => s => s with { ShelfAlignment = ShelfAlignment.Left },
+        "align-right" => s => s with { ShelfAlignment = ShelfAlignment.Right },
+        "align-center" => s => s with { ShelfAlignment = ShelfAlignment.Center },
+        "sort-title" => s => s with { ShelfSortOrder = ShelfSortOrder.Title, ShelfFillMode = ShelfFillMode.TopDown },
+        _ => null,
+    };
 }
 
 /// <summary>Builds the scene for a scenario, waits for spines and covers, saves one PNG and reports an exit code.</summary>

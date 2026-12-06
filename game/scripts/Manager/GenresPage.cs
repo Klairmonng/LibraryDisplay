@@ -2,6 +2,7 @@ using Godot;
 using LibraryDisplay.Core.Domain;
 using LibraryDisplay.Core.Editing;
 using LibraryDisplay.Core.Ipc;
+using LibraryDisplay.Core.Layout;
 using LibraryDisplay.Core.Storage;
 
 namespace LibraryDisplay.Game.Manager;
@@ -14,8 +15,10 @@ public partial class GenresPage : ManagerPage
 {
     private ItemList _list = null!;
     private LineEdit _name = null!;
+    private OptionButton _style = null!;
     private TextEdit _keywords = null!;
     private Label _detailNote = null!;
+    private Button _resetOrder = null!;
     private Label _error = null!;
     private Button _save = null!;
     private Button _up = null!;
@@ -24,6 +27,7 @@ public partial class GenresPage : ManagerPage
     private LineEdit _newName = null!;
     private IReadOnlyList<Genre> _genres = [];
     private Dictionary<long, int> _counts = [];
+    private bool _loading;
 
     public GenresPage(ManagerRoot root)
         : base(root)
@@ -55,11 +59,24 @@ public partial class GenresPage : ManagerPage
         right.AddChild(Ui.Label("Name", "Muted"));
         _name = new LineEdit { Name = "Name" };
         right.AddChild(_name);
+        right.AddChild(Ui.Label("Bookcase style", "Muted"));
+        _style = Ui.Options(
+            new[] { (BookcaseStyle.Auto.DisplayName(), (int)BookcaseStyle.Auto) }
+                .Concat(BookcaseStyles.Concrete.Select(style => (style.DisplayName(), (int)style))),
+            (int)BookcaseStyle.Auto);
+        _style.Name = "BookcaseStyle";
+        _style.ItemSelected += _ => StyleSelected();
+        right.AddChild(_style);
         right.AddChild(Ui.Label("Keywords — separated by commas", "Muted"));
         _keywords = new TextEdit { WrapMode = TextEdit.LineWrappingMode.Boundary, CustomMinimumSize = new Vector2(0, 150), Name = "Keywords" };
         right.AddChild(_keywords);
         _detailNote = Ui.Label(string.Empty, "Muted", wrap: true);
         right.AddChild(_detailNote);
+        _resetOrder = Ui.Button("Reset manual order", ResetOrder);
+        _resetOrder.Name = "ResetManualOrder";
+        _resetOrder.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        _resetOrder.Visible = false;
+        right.AddChild(_resetOrder);
         _error = Ui.Label(string.Empty, "Error", wrap: true);
         right.AddChild(_error);
         _save = Ui.Button("Save genre", SaveSelected, "PrimaryButton");
@@ -80,6 +97,8 @@ public partial class GenresPage : ManagerPage
             return selected.Length == 0 ? null : _genres[selected[0]];
         }
     }
+
+    private BookcaseStyle SelectedStyle => (BookcaseStyle)_style.GetSelectedId();
 
     private void Reload(long? selectId)
     {
@@ -109,19 +128,80 @@ public partial class GenresPage : ManagerPage
             return;
         }
 
+        _loading = true;
         _name.Text = genre.Name;
+        _style.Select(Math.Max(0, _style.GetItemIndex((int)genre.Style)));
         _keywords.Text = string.Join(", ", genre.Keywords);
         var isOther = genre.IsOther;
         _name.Editable = !isOther;
         _keywords.Editable = !isOther;
         _save.Disabled = isOther;
         _delete.Disabled = isOther;
+        var isManual = genre.Order == GenreOrder.Manual;
+        _resetOrder.Visible = isManual;
+        _resetOrder.Disabled = !isManual;
         var position = _genres.ToList().IndexOf(genre);
         _up.Disabled = isOther || position == 0;
         _down.Disabled = isOther || position >= _genres.Count - 2;
-        _detailNote.Text = isOther
-            ? "Books that match no other genre go here. Other always comes last and cannot be renamed or deleted."
-            : genre.Order == GenreOrder.Manual ? "Shelves in your own order (arranged by dragging on the Display)." : "Shelves in rainbow order by spine colour.";
+        _detailNote.Text = BuildDetailNote(genre);
+        _loading = false;
+    }
+
+    private string BuildDetailNote(Genre genre)
+    {
+        var styleNote = genre.Style == BookcaseStyle.Auto
+            ? $"Bookcase style: Auto → {BookcaseStyles.SuggestForGenre(genre).DisplayName()}."
+            : $"Bookcase style: {genre.Style.DisplayName()}.";
+        if (Context.Settings.GlobalBookcaseStyle != BookcaseStyle.Auto)
+        {
+            styleNote += $" (Overridden by Settings: {Context.Settings.GlobalBookcaseStyle.DisplayName()}.)";
+        }
+
+        var orderNote = genre.Order == GenreOrder.Manual
+            ? "Shelves in your own order (arranged by dragging on the Display)."
+            : Context.Settings.ShelfSortOrder switch
+            {
+                ShelfSortOrder.Author => "Shelves sorted by author.",
+                ShelfSortOrder.Title => "Shelves sorted by title.",
+                ShelfSortOrder.Height => "Shelves sorted by height.",
+                _ => "Shelves in rainbow order by spine colour.",
+            };
+
+        return genre.IsOther
+            ? $"{styleNote}\n{orderNote}\nBooks that match no other genre go here. Other always comes last and cannot be renamed or deleted."
+            : $"{styleNote}\n{orderNote}";
+    }
+
+    private void StyleSelected()
+    {
+        if (_loading || Selected is not { } genre)
+        {
+            return;
+        }
+
+        var style = SelectedStyle;
+        if (style == genre.Style)
+        {
+            return;
+        }
+
+        Context.Editor.Genres.SetStyle(genre.Id, style);
+        var updated = genre with { Style = style };
+        _genres = _genres.Select(g => g.Id == genre.Id ? updated : g).ToList();
+        _detailNote.Text = BuildDetailNote(updated);
+        Context.Notify(new GenresChangedMessage());
+        Root.Toast($"Set bookcase style for “{genre.Name}”.");
+    }
+
+    private void ResetOrder()
+    {
+        if (Selected is not { } genre || genre.Order != GenreOrder.Manual)
+        {
+            return;
+        }
+
+        Context.Editor.ShelfOrder.ResetGenre(genre.Id);
+        Changed($"Reset shelf order for “{genre.Name}”.", genre.Id);
     }
 
     private void SaveSelected()
@@ -137,7 +217,12 @@ public partial class GenresPage : ManagerPage
             return;
         }
 
-        Context.Editor.Genres.Update(genre with { Name = _name.Text.Trim(), Keywords = GenreRules.ParseKeywords(_keywords.Text) });
+        Context.Editor.Genres.Update(genre with
+        {
+            Name = _name.Text.Trim(),
+            Keywords = GenreRules.ParseKeywords(_keywords.Text),
+            Style = SelectedStyle,
+        });
         Changed($"Saved “{_name.Text.Trim()}”.", genre.Id);
     }
 

@@ -102,7 +102,9 @@ Writes `screenshots\<scenario>.png` and `screenshots\contact-sheet.png`.
 
 - Display: idle, closeup, focus, focus-low, click-focus, drag-hold, drag, multi, last, empty, glide, click-sign,
   mood-*, hover, pull-mid, inspect, inspect-turned, open, open-kindle, open-audio, search, travel, travel-arrive,
-  seethrough (transparent PNG), seethrough-wallpaper (this PC's wallpaper under the tint).
+  seethrough (transparent PNG), seethrough-wallpaper (this PC's wallpaper under the tint),
+  style-classic, style-study, style-gothic, style-scifi, style-modern,
+  align-left, align-right, align-center, sort-title.
 - Manager: manager, manager-library, manager-library-filter, manager-genres, manager-settings, manager-manual,
   manager-edit, manager-save, manager-search-en, manager-search-bg, manager-confirm.
 
