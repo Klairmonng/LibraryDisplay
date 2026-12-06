@@ -1,4 +1,5 @@
 using Godot;
+using LibraryDisplay.Core.Domain;
 using LibraryDisplay.Core.Layout;
 
 namespace LibraryDisplay.Game.Scene;
@@ -27,15 +28,17 @@ public sealed class DecorationModels(SceneMaterials shared)
     private static readonly string[] ScarfColors = ["#C4281C", "#237841", "#0D69AB", "#F2CD37"];
     private static readonly string[] RobotColors = ["#0D69AB", "#C4281C", "#237841", "#DA8540"];
 
-    private readonly Dictionary<(DecorationKind, int), DecorationModel> _cache = [];
+    private readonly Dictionary<(DecorationKind, int, BookcaseStyle), DecorationModel> _cache = [];
     private readonly Dictionary<string, StandardMaterial3D> _materials = [];
 
     public int CachedModels => _cache.Count;
 
-    public DecorationModel Get(DecorationKind kind, int variant)
+    public DecorationModel Get(DecorationKind kind, int variant, BookcaseStyle style = BookcaseStyle.ClassicOak)
     {
         variant = Math.Abs(variant) % 4;
-        if (_cache.TryGetValue((kind, variant), out var cached))
+        var resolvedStyle = style == BookcaseStyle.Auto ? BookcaseStyle.ClassicOak : style;
+        var keyStyle = kind == DecorationKind.Bookend ? resolvedStyle : BookcaseStyle.ClassicOak;
+        if (_cache.TryGetValue((kind, variant, keyStyle), out var cached))
         {
             return cached;
         }
@@ -44,7 +47,7 @@ public sealed class DecorationModels(SceneMaterials shared)
         Vector3? light = null;
         switch (kind)
         {
-            case DecorationKind.Bookend: Bookend(parts, variant); break;
+            case DecorationKind.Bookend: Bookend(parts, variant, keyStyle); break;
             case DecorationKind.Plant: Plant(parts, variant); break;
             case DecorationKind.Succulent: Succulent(parts, variant); break;
             case DecorationKind.Candles: Candles(parts, variant); break;
@@ -61,13 +64,35 @@ public sealed class DecorationModels(SceneMaterials shared)
         }
 
         var model = new DecorationModel(parts.Build(), light);
-        _cache[(kind, variant)] = model;
+        _cache[(kind, variant, keyStyle)] = model;
         return model;
     }
 
     // ── Models ──────────────────────────────────────────────────────────────────────────────────────────────
 
-    private void Bookend(Parts p, int variant)
+    private void Bookend(Parts p, int variant, BookcaseStyle style)
+    {
+        switch (style)
+        {
+            case BookcaseStyle.DarkStudy:
+                DarkStudyBookend(p, variant);
+                break;
+            case BookcaseStyle.Gothic:
+                GothicBookend(p, variant);
+                break;
+            case BookcaseStyle.SciFi:
+                SciFiBookend(p, variant);
+                break;
+            case BookcaseStyle.Modern:
+                ModernBookend(p, variant);
+                break;
+            default:
+                ClassicBookend(p, variant);
+                break;
+        }
+    }
+
+    private void ClassicBookend(Parts p, int variant)
     {
         if (variant % 2 == 0)
         {
@@ -82,6 +107,95 @@ public sealed class DecorationModels(SceneMaterials shared)
             // Wooden block with a rounded top.
             Box(p, shared.WoodDark, 14, 120, 110, 0, 60, 0);
             Cylinder(p, shared.WoodDark, 55, 55, 14, new Vector3(0, 120, 0), Basis.FromEuler(new Vector3(0, 0, Mathf.Pi / 2)), 20);
+        }
+    }
+
+    private void DarkStudyBookend(Parts p, int variant)
+    {
+        var palette = shared.PaletteFor(BookcaseStyle.DarkStudy);
+        if (variant % 2 == 0)
+        {
+            // Mahogany upright with dark stepped plinth, brass top trim and side medallion.
+            Box(p, palette.Dark, 14, 10, 118, 0, 5, 0);
+            Box(p, palette.Main, 12, 138, 112, 0, 79, 0);
+            Box(p, palette.Accent, 13, 5, 114, 0, 150.5f, 0);
+            Cylinder(p, palette.Accent, 18, 18, 14, new Vector3(0, 86, 0), Basis.FromEuler(new Vector3(0, 0, Mathf.Pi / 2)), 20);
+        }
+        else
+        {
+            // Mahogany column on a brass base topped with a brass finial.
+            Box(p, palette.Accent, 14, 6, 116, 0, 3, 0);
+            Box(p, palette.Main, 12, 130, 110, 0, 71, 0);
+            Cylinder(p, palette.Accent, 6, 6, 8, new Vector3(0, 140, 0), segments: 12);
+            Sphere(p, palette.Accent, 10, 0, 150, 0);
+        }
+    }
+
+    private void GothicBookend(Parts p, int variant)
+    {
+        var palette = shared.PaletteFor(BookcaseStyle.Gothic);
+        var iron = Metal("#252124", 0.52f);
+        if (variant % 2 == 0)
+        {
+            // Dark iron gothic lancet silhouette with aged bronze collar and spire tip.
+            Box(p, iron, 14, 8, 118, 0, 4, 0);
+            Box(p, iron, 11, 116, 108, 0, 66, 0);
+            Box(p, iron, 11, 26, 74, 0, 137, 0);
+            Box(p, palette.Accent, 13, 5, 46, 0, 152.5f, 0);
+            Box(p, iron, 10, 18, 36, 0, 164, 0);
+            Box(p, palette.Accent, 7, 14, 14, 0, 180, 0);
+        }
+        else
+        {
+            // Iron buttress pillar banded with bronze straps and a stepped finial.
+            Box(p, iron, 14, 10, 114, 0, 5, 0);
+            Box(p, iron, 12, 130, 104, 0, 75, 0);
+            Box(p, palette.Accent, 13.5f, 5, 108, 0, 46, 0);
+            Box(p, palette.Accent, 13.5f, 5, 108, 0, 112, 0);
+            Box(p, palette.Accent, 10, 16, 58, 0, 148, 0);
+            Box(p, palette.Accent, 8, 16, 24, 0, 164, 0);
+        }
+    }
+
+    private void SciFiBookend(Parts p, int variant)
+    {
+        var palette = shared.PaletteFor(BookcaseStyle.SciFi);
+        if (variant % 2 == 0)
+        {
+            // Sleek gunmetal L-bracket with steel-cyan front vertical rib and base rail.
+            Box(p, palette.Dark, 14, 6, 118, 0, 3, 0);
+            Box(p, palette.Main, 10, 144, 112, 0, 78, 0);
+            Box(p, palette.Dark, 11, 8, 86, 0, 154, 0);
+            Box(p, palette.Accent, 12, 136, 7, 0, 76, 54);
+            Box(p, palette.Accent, 13, 4, 116, 0, 8, 0);
+        }
+        else
+        {
+            // Gunmetal tech strut with twin steel-cyan vertical ribs and top rail.
+            Box(p, palette.Dark, 14, 6, 116, 0, 3, 0);
+            Box(p, palette.Main, 11, 136, 108, 0, 74, 0);
+            Box(p, palette.Accent, 13, 128, 6, 0, 74, 44);
+            Box(p, palette.Accent, 13, 128, 6, 0, 74, -44);
+            Box(p, palette.Accent, 12, 5, 96, 0, 144.5f, 0);
+        }
+    }
+
+    private void ModernBookend(Parts p, int variant)
+    {
+        var palette = shared.PaletteFor(BookcaseStyle.Modern);
+        if (variant % 2 == 0)
+        {
+            // Minimalist Nordic birch upright with matte off-white base and top block.
+            Box(p, palette.Accent, 14, 10, 116, 0, 5, 0);
+            Box(p, palette.Main, 12, 114, 110, 0, 67, 0);
+            Box(p, palette.Accent, 12.5f, 22, 110, 0, 135, 0);
+        }
+        else
+        {
+            // Matte off-white minimalist geometric L-block with warm birch lower band.
+            Box(p, palette.Accent, 14, 8, 114, 0, 4, 0);
+            Box(p, palette.Accent, 12, 132, 108, 0, 74, 0);
+            Box(p, palette.Main, 13, 44, 110, 0, 30, 0);
         }
     }
 

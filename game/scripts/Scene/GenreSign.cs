@@ -22,17 +22,18 @@ public partial class GenreSign : Node3D
     /// <summary>Total height above the bookcase top (for camera framing).</summary>
     public static float TotalHeight => FeetHeight + PlaqueHeight + (2 * FrameBorder);
 
-    public void Setup(Genre genre, Font font, SceneMaterials materials, Action onClick)
+    public void Setup(Genre genre, BookcaseStyle style, Font font, SceneMaterials materials, Action onClick)
     {
         Genre = genre;
         Name = $"Sign{genre.Id}";
+        var palette = materials.PaletteFor(style);
 
         var frame = new MeshInstance3D
         {
             Name = "Frame",
             Mesh = new BoxMesh { Size = new Vector3(PlaqueWidth + (2 * FrameBorder), PlaqueHeight + (2 * FrameBorder), PlaqueDepth) },
             Position = new Vector3(0, FeetHeight + FrameBorder + (PlaqueHeight / 2), 0),
-            MaterialOverride = materials.WoodDark,
+            MaterialOverride = palette.SignFrame,
         };
         AddChild(frame);
         _frame = frame;
@@ -42,7 +43,7 @@ public partial class GenreSign : Node3D
             Name = "Face",
             Mesh = new BoxMesh { Size = new Vector3(PlaqueWidth, PlaqueHeight, 0.004f) },
             Position = frame.Position + new Vector3(0, 0, (PlaqueDepth / 2) + 0.001f),
-            MaterialOverride = materials.SignPaint,
+            MaterialOverride = palette.SignFace,
         };
         AddChild(face);
 
@@ -53,7 +54,7 @@ public partial class GenreSign : Node3D
                 Name = side < 0 ? "FootL" : "FootR",
                 Mesh = new BoxMesh { Size = new Vector3(0.03f, FeetHeight, PlaqueDepth * 0.8f) },
                 Position = new Vector3(side * PlaqueWidth * 0.36f, FeetHeight / 2, 0),
-                MaterialOverride = materials.WoodDark,
+                MaterialOverride = palette.SignFrame,
             });
         }
 
@@ -64,7 +65,7 @@ public partial class GenreSign : Node3D
             Font = font,
             FontSize = FontSize,
             PixelSize = PixelSize * FitScale(font, genre.Name),
-            Modulate = new Color("#3A2718"),
+            Modulate = palette.SignTextColor,
             OutlineSize = 0,
             Shaded = true,
             DoubleSided = false,

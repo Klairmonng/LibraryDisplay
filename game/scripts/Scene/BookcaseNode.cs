@@ -1,23 +1,36 @@
 using Godot;
-using LibraryDisplay.Core.Layout;
+using LibraryDisplay.Core.Domain;
 
 namespace LibraryDisplay.Game.Scene;
 
 /// <summary>
-/// One bookcase unit (spec §3.2): painted wood, plinth, five shelves, crown on top, darker back panel.
+/// One bookcase unit (spec §3.2): Blender-authored GLB mesh (classic oak, dark study, gothic, sci-fi, modern)
+/// matching <see cref="LibraryDisplay.Core.Layout.BookcaseUnitSpec.Default"/> dimensions.
 /// Origin at floor level, horizontally centred, z = 0 at the shelves' front edge (bookcase extends to −z).
 /// </summary>
 public partial class BookcaseNode : Node3D
 {
+    private const string ModelDirectory = "res://assets/models/bookcases";
+    private const string MainMaterialName = "BookcaseMain";
+    private const string DarkMaterialName = "BookcaseDark";
+    private const string AccentMaterialName = "BookcaseAccent";
+
     public int UnitIndex { get; private set; }
 
-    public void Setup(int unitIndex, ArrayMesh mesh, SceneMaterials materials)
+    public void Setup(int unitIndex, Mesh mesh, BookcaseStyle style, SceneMaterials materials)
     {
+        ArgumentNullException.ThrowIfNull(mesh);
+        ArgumentNullException.ThrowIfNull(materials);
         UnitIndex = unitIndex;
         Name = $"Bookcase{unitIndex}";
+        var palette = materials.PaletteFor(style);
         var instance = new MeshInstance3D { Name = "Mesh", Mesh = mesh };
-        instance.SetSurfaceOverrideMaterial(0, materials.Wood);
-        instance.SetSurfaceOverrideMaterial(1, materials.WoodDark);
+        var surfaces = mesh.GetSurfaceCount();
+        for (var i = 0; i < surfaces; i++)
+        {
+            instance.SetSurfaceOverrideMaterial(i, MaterialForSurface(mesh, i, palette));
+        }
+
         AddChild(instance);
 
         // Contact shadow, nudged right and back (away from the key light).
@@ -31,46 +44,111 @@ public partial class BookcaseNode : Node3D
         });
     }
 
-    /// <summary>The unit mesh: surface 0 = wood, surface 1 = darker wood (back panel, plinth). All units share it.</summary>
-    public static ArrayMesh BuildMesh(BookcaseUnitSpec spec)
+    /// <summary>
+    /// Loads the Blender-exported GLB mesh for <paramref name="style"/>. Uses Godot's imported
+    /// <see cref="PackedScene"/> when available (exported builds and imported projects), or reads the GLB file
+    /// directly via <see cref="GltfDocument"/> in un-imported dev worktrees.
+    /// </summary>
+    public static Mesh LoadMesh(BookcaseStyle style)
     {
-        ArgumentNullException.ThrowIfNull(spec);
-        const int wood = 0, dark = 1;
-        var inner = SceneUnits.M(spec.InnerWidthMm) / 2;
-        var outer = SceneUnits.M(spec.OuterWidthMm) / 2;
-        var depth = SceneUnits.M(spec.DepthMm);
-        var outerDepth = SceneUnits.M(spec.OuterDepthMm);
-        var total = SceneUnits.M(spec.TotalHeightMm);
-        var top = SceneUnits.M(spec.TopBoardMm);
-        var board = SceneUnits.M(spec.ShelfBoardMm);
-        var plinth = SceneUnits.M(spec.PlinthMm);
-        var lip = SceneUnits.M(6);
-        var crown = SceneUnits.M(14);
+        var resolved = style == BookcaseStyle.Auto ? BookcaseStyle.ClassicOak : style;
+        var resPath = $"{ModelDirectory}/{resolved.ToDbValue()}.glb";
 
-        var builder = new MeshBuilder { WorldUvScale = 1.6f };
-
-        // Side panels (full height under the crown).
-        builder.AddBox(new Vector3(-outer, 0, -outerDepth), new Vector3(-inner, total - top, 0), wood);
-        builder.AddBox(new Vector3(inner, 0, -outerDepth), new Vector3(outer, total - top, 0), wood);
-
-        // Crown: slightly wider and deeper than the carcass, with a thin step under it.
-        builder.AddBox(new Vector3(-outer - crown, total - top, -outerDepth - SceneUnits.M(4)), new Vector3(outer + crown, total, crown), wood);
-        builder.AddBox(new Vector3(-outer - (crown / 2), total - top - SceneUnits.M(10), -outerDepth), new Vector3(outer + (crown / 2), total - top, crown / 2), dark);
-
-        // Plinth, recessed, in darker wood.
-        builder.AddBox(new Vector3(-inner, 0, -depth), new Vector3(inner, plinth, -SceneUnits.M(18)), dark);
-
-        // Shelf boards with a small rounded-looking front lip (a thin strip set slightly forward).
-        for (var shelf = 0; shelf < spec.ShelfCount; shelf++)
+        if (TryLoadImportedMesh(resPath) is { } imported)
         {
-            var floor = SceneUnits.M(spec.ShelfFloorMm(shelf));
-            builder.AddBox(new Vector3(-inner, floor - board, -depth), new Vector3(inner, floor, 0), wood);
-            builder.AddBox(new Vector3(-inner, floor - board + SceneUnits.M(3), 0), new Vector3(inner, floor - SceneUnits.M(3), lip), wood);
+            return imported;
         }
 
-        // Back panel.
-        builder.AddBox(new Vector3(-inner, plinth, -outerDepth), new Vector3(inner, total - top, -depth), dark);
+        var diskPath = ProjectSettings.GlobalizePath(resPath);
+        if (File.Exists(diskPath) && TryLoadGltfMesh(diskPath) is { } gltf)
+        {
+            return gltf;
+        }
 
-        return builder.Build();
+        throw new InvalidOperationException($"Bookcase model '{resPath}' could not be loaded (run tools/blender/build_bookcases.py).");
+    }
+
+    private static Mesh? TryLoadImportedMesh(string resPath)
+    {
+        if (!ResourceLoader.Exists(resPath))
+        {
+            return null;
+        }
+
+        var packed = ResourceLoader.Load<PackedScene>(resPath);
+        if (packed is null)
+        {
+            return null;
+        }
+
+        var root = packed.Instantiate();
+        try
+        {
+            return FindMesh(root);
+        }
+        finally
+        {
+            root.Free();
+        }
+    }
+
+    private static Mesh? TryLoadGltfMesh(string diskPath)
+    {
+        using var document = new GltfDocument();
+        using var state = new GltfState();
+        if (document.AppendFromFile(diskPath, state) != Error.Ok)
+        {
+            return null;
+        }
+
+        var root = document.GenerateScene(state);
+        if (root is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return FindMesh(root);
+        }
+        finally
+        {
+            root.Free();
+        }
+    }
+
+    private static Mesh? FindMesh(Node node)
+    {
+        if (node is MeshInstance3D { Mesh: { } mesh })
+        {
+            return mesh;
+        }
+
+        foreach (var child in node.GetChildren())
+        {
+            if (FindMesh(child) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
+    private static StandardMaterial3D MaterialForSurface(Mesh mesh, int index, BookcasePalette palette)
+    {
+        var name = mesh.SurfaceGetMaterial(index)?.ResourceName;
+        return name switch
+        {
+            MainMaterialName => palette.Main,
+            DarkMaterialName => palette.Dark,
+            AccentMaterialName => palette.Accent,
+            _ => index switch
+            {
+                1 => palette.Dark,
+                2 => palette.Accent,
+                _ => palette.Main,
+            },
+        };
     }
 }
