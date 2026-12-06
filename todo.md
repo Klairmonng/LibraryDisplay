@@ -1,6 +1,5 @@
 # Todo
 ## Now
-- User: review and merge PR #9 (`claude/m6-qa-8ee8b1` → `dev`, T6.1 QA + Manager text size); check CI first
 - M5 feedback: tray menu reaches the Manager only via "Add or edit books…"; replace with three items: "Add a book…" (Manager on Add page), "Manager…" (Library page), "Settings…" (Settings page); Manager needs a start-page launch argument (parse in Core + tests; `game/scripts/App/TrayMenu.cs`, `AppLauncher`, `ManagerRoot.ShowSection`)
 - Pick next code task with the user: D3 memory (recommended) or D5 author fix (both under Next)
 - User: manual checklist in `.10x/decisions/qa/library-display.md` §6 (installer, tray menu, Start menu shortcuts, Manager size on both monitors, reboot with Start with Windows, lock pause, uninstall keeps library, Defender vs watchdog)
@@ -33,5 +32,5 @@
 - Fixed D1 (mojibake titles broke 6 screenshot scenarios since 51816b1) + `SourceEncodingTests`; D4 stale Settings sentence
 - User request: Manager text and button size (Settings → Manager; automatic = Windows scale); 680 tests (1 skip), Godot build 0 warnings
 - User: M4 and M5 checkpoints passed (Start with Windows + lock pause not yet tried)
-- Committed (24e05a2, 9a2fd71, 97b7c84), pushed, PR #9 opened into `dev`
+- Committed (24e05a2, 9a2fd71, 97b7c84), pushed, PR #9 merged into `dev` (a8471f5)
 - Earlier: PR #7 (T6.2 security fixes, spike harness removed) and PR #8 (`dev` → `main`) merged
