@@ -312,6 +312,7 @@ public partial class InteractionController : Node
             var texture = await _host.Pages.RenderAsync(page, book.PageSizeMm, style);
             if (_book != book || _machine.State != InteractionState.Opening)
             {
+                texture.Dispose();
                 return;
             }
 

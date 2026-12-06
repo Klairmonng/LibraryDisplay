@@ -47,7 +47,7 @@ public static class WallpaperImageLoader
             return previous with { Fill = fill };
         }
 
-        var image = Decode(File.ReadAllBytes(best.ImagePath));
+        using var image = Decode(File.ReadAllBytes(best.ImagePath));
         if (image is null)
         {
             problem = $"'{best.ImagePath}' is not a JPEG, PNG, WebP or BMP image";
@@ -61,7 +61,6 @@ public static class WallpaperImageLoader
             image.Resize(Math.Max(1, (int)Math.Round(image.GetWidth() * shrink)), Math.Max(1, (int)Math.Round(image.GetHeight() * shrink)), Image.Interpolation.Lanczos);
         }
 
-        image.GenerateMipmaps();
         return new WallpaperBackdrop(ImageTexture.CreateFromImage(image), placement, fill, best.ImagePath, written, mode, monitorPhysical);
     }
 
@@ -81,6 +80,12 @@ public static class WallpaperImageLoader
             [(byte)'R', (byte)'I', (byte)'F', (byte)'F', _, _, _, _, (byte)'W', (byte)'E', (byte)'B', (byte)'P', ..] => image.LoadWebpFromBuffer(bytes),
             _ => Error.FileUnrecognized,
         };
-        return error == Error.Ok && !image.IsEmpty() ? image : null;
+        if (error == Error.Ok && !image.IsEmpty())
+        {
+            return image;
+        }
+
+        image.Dispose();
+        return null;
     }
 }

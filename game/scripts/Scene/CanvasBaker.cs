@@ -52,7 +52,8 @@ public partial class CanvasBaker : Node
 
                 for (var i = 0; i < count; i++)
                 {
-                    images[start + i] = viewports[i].GetTexture().GetImage();
+                    using var texture = viewports[i].GetTexture();
+                    images[start + i] = texture.GetImage();
                     viewports[i].QueueFree();
                 }
             }
