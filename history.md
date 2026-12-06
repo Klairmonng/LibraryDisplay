@@ -1,6 +1,11 @@
 # History
 (newest first)
 
+## 2026-12-06: PR #11 merged; branch naming corrected
+- Did: 5 commits + merge of `dev` (state-file conflicts: kept M4/M5 verdicts from dev and follow-up results) → PR #11 into `dev`, merged by the user (3142049); remote branch auto-deleted.
+- Decided (user): follow the branch convention; PR #9 and #11 went out from the app's `claude/*` worktree branches by mistake. Worktree now on `feature/tray-menu-items` off `dev` 3142049.
+- Learned: GitHub cannot change a PR's head branch; a rename means a new PR.
+
 ## 2026-12-06: M6 follow-up: D3 memory, D5–D7, Manager leaks
 - Did: D3 Display memory 347–376 → 276–287 MB dev build, 260–268 MB exported (budget 300 MB): decoration primitive meshes freed after copying (`Scene/DecorationModels.cs`, ~50 MB); `using var` for temporary `Image`s (`SpineBaker`, `CoverTextureCache`, `CanvasBaker`, `PageRenderer`, `ProceduralTextures`, `TrayMenu`, `WallpaperImageLoader`); wallpaper texture without mipmaps, freed on leave/exit (`BackdropController`); summary page texture/material freed on put back (`BookNode`, `InteractionController`); one genre-sign font size (`GenreSign`); `App/MemoryReport.cs` logs memory after each scene build.
 - Did: covers only on the book whose front faces open space: Core `ShelfLayout.FrontCoverFacingOpenSpace` (+7 tests) used by `LibraryScene.RefreshCoversAsync`. The old pick filtered before grouping, so every settle covered one more book per shelf. Idle textures 70 → 64 MB.

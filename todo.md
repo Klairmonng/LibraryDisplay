@@ -1,7 +1,6 @@
 # Todo
 ## Now
 - M5 feedback: tray menu reaches the Manager only via "Add or edit books…"; replace with three items: "Add a book…" (Manager on Add page), "Manager…" (Library page), "Settings…" (Settings page); Manager needs a start-page launch argument (parse in Core + tests; `game/scripts/App/TrayMenu.cs`, `AppLauncher`, `ManagerRoot.ShowSection`)
-- PR #11 open into `dev` (this follow-up); merge when the user is happy. Was: commit this worktree's changes with the user's OK (branch `claude/handoff-0f2d43` = `dev` a8471f5 + changes). Suggested: `fix(display): bring idle memory under budget (D3)` (incl. cover pick, `ShelfLayout` + tests, `MemoryReport`); `fix(metadata): resolve ISBN author without by_statement (D5)`; `fix(manager): free thumbnails and detached pages at exit`; `fix(tools): travel shot mid-rush, stop cleanly at 0 PNGs (D6, D7)`; `docs(qa): follow-up pass and state`. PR into `dev` only if asked
 - User: manual checklist in `.10x/decisions/qa/library-display.md` §6 (installer, tray menu, Start menu shortcuts, Manager size on both monitors, reboot with Start with Windows, lock pause, uninstall keeps library, Defender vs watchdog)
 ## Next
 - T6.4 runbook (logs, backup restore, wallpaper stuck → `tools/restore-wallpaper.ps1`) + release notes (M4/M5 verdicts in; Start with Windows + lock pause still untested)
@@ -28,4 +27,5 @@
 - D5 ISBN author resolved (9780261102217 → J.R.R. Tolkien); D6 travel shot mid-rush; D7 screenshot script at 0 PNGs
 - Manager exit leaks gone (`ThumbnailLoader` disposal, `ManagerRoot.FreeDetachedPages`); 693 tests (1 skip), Godot build 0 warnings
 - User: M4 and M5 checkpoints passed (Start with Windows + lock pause not yet tried)
+- All of the above merged into `dev` as PR #11 (3142049)
 - Earlier: T6.1 QA pass + Manager size setting merged into `dev` (PR #9)
