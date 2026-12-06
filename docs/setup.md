@@ -104,8 +104,9 @@ winget install JRSoftware.InnoSetup --scope user   # once
 
 ## Fonts
 
-The Manager currently uses system fonts. Sofia Sans and PT Serif (SIL Open Font License) are planned for
-`game/assets/fonts/`; nothing needs installing.
+Sofia Sans (UI, spines) and PT Serif (headings, summary page) are bundled in `game/assets/fonts/` under the
+SIL Open Font License (`OFL-*.txt` there; `tools/package.ps1` copies them to `licenses\` in the export). Nothing
+needs installing. If the files are missing, `FontLibrary` falls back to Segoe UI / Georgia.
 
 ## Data folders
 

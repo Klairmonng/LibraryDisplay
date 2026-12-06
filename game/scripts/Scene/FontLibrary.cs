@@ -3,8 +3,8 @@ using Godot;
 namespace LibraryDisplay.Game.Scene;
 
 /// <summary>
-/// Fonts with full Cyrillic. Bundled Sofia Sans / PT Serif (SIL OFL, spec §3.5) are used when present in
-/// <c>res://assets/fonts/</c>; until then Windows fonts with Cyrillic coverage stand in (Segoe UI, Georgia).
+/// Fonts with full Cyrillic: bundled Sofia Sans / PT Serif (SIL OFL, spec §3.5) from <c>res://assets/fonts/</c>;
+/// if a file is missing, Windows fonts with Cyrillic coverage stand in (Segoe UI, Georgia).
 /// </summary>
 public sealed class FontLibrary
 {
