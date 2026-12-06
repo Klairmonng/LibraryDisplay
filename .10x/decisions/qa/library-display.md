@@ -88,7 +88,7 @@ Quit any running Display (tray → Quit) before installing.
 
 ## 7. Follow-up pass: D3, D5–D7 and Manager exit leaks (2026-12-06)
 
-**Scope:** `dev` at a8471f5 (PR #9) plus this pass, uncommitted. Antigravity reviewed the whole diff: no blocking
+**Scope:** `dev` at a8471f5 (PR #9) plus this pass (PR #11). Antigravity reviewed the whole diff: no blocking
 findings.
 
 **D3 causes and fixes.** Found with a new log line after each scene build (`MemoryReport`: working set, commit, Godot
