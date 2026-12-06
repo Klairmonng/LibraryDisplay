@@ -31,6 +31,7 @@ foreach ($scenario in $Scenarios) {
 # Contact sheet: two columns of 640x360 thumbnails.
 Add-Type -AssemblyName System.Drawing
 $shots = @($Scenarios | ForEach-Object { Join-Path $out "$_.png" } | Where-Object { Test-Path $_ })
+if (-not $shots) { Write-Error "No screenshots made (failed: $($failed -join ', '))" } # an empty sheet throws "Parameter is not valid"
 $rows = [math]::Ceiling($shots.Count / 2)
 $sheet = New-Object System.Drawing.Bitmap 1280, ([int]($rows * 360))
 $g = [System.Drawing.Graphics]::FromImage($sheet)
