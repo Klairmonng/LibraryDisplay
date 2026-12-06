@@ -153,6 +153,90 @@ public sealed class OpenLibraryProviderTests
         Assert.Equal(LookupStatus.NotFound, (await provider.LookupIsbnAsync("9780306406157", TestContext.Current.CancellationToken)).Status);
     }
 
+    [Fact]
+    public async Task LookupIsbnAsync_NoByStatementWithAuthorKey_ResolvesAuthor()
+    {
+        var (provider, handler) = Create(h => h
+            .RouteFixture("/isbn/9780261102217.json", "OpenLibrary/isbn-9780261102217.json")
+            .RouteFixture("/authors/OL26320A.json", "OpenLibrary/author-tolkien.json"));
+
+        var result = await provider.LookupIsbnAsync("9780261102217", TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsOk);
+        Assert.Equal(["J.R.R. Tolkien"], result.Value!.Authors);
+        Assert.Equal(2, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task LookupIsbnAsync_NoByStatementOrAuthors_ResolvesAuthorFromWork()
+    {
+        var (provider, handler) = Create(h => h
+            .RouteFixture("/isbn/9780547928227.json", "OpenLibrary/isbn-9780547928227.json")
+            .RouteFixture("/works/OL27482W.json", "OpenLibrary/work-hobbit.json")
+            .RouteFixture("/authors/OL26320A.json", "OpenLibrary/author-tolkien.json"));
+
+        var result = await provider.LookupIsbnAsync("9780547928227", TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsOk);
+        Assert.Equal(["J.R.R. Tolkien"], result.Value!.Authors);
+        Assert.Equal(3, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task LookupIsbnAsync_NoByStatementCyrillicAuthor_ResolvesBulgarianName()
+    {
+        var (provider, _) = Create(h => h
+            .RouteFixture("/isbn/9789545281235.json", "OpenLibrary/isbn-cyrillic-author.json")
+            .RouteFixture("/authors/OL199812A.json", "OpenLibrary/author-vazov.json"));
+
+        var result = await provider.LookupIsbnAsync("9789545281235", TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsOk);
+        Assert.Equal("Под игото", result.Value!.Title);
+        Assert.Equal(["Иван Минчов Вазов"], result.Value.Authors);
+    }
+
+    [Fact]
+    public async Task LookupIsbnAsync_WithByStatement_KeepsByStatementWithoutExtraRequests()
+    {
+        const string json = """
+            {"key":"/books/OL7353617M","title":"The Fellowship of the Ring","by_statement":"J. R. R. Tolkien.","authors":[{"key":"/authors/OL26320A"}],"isbn_13":["9780261102217"]}
+            """;
+        var (provider, handler) = Create(h => h.Route("/isbn/9780261102217.json", HttpStatusCode.OK, json));
+
+        var result = await provider.LookupIsbnAsync("9780261102217", TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsOk);
+        Assert.Equal(["J. R. R. Tolkien"], result.Value!.Authors);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task LookupIsbnAsync_NoAuthorAnywhere_ReturnsEmptyAuthors()
+    {
+        const string json = """
+            {"key":"/books/OL7353617M","title":"Anonymous","isbn_13":["9780261102217"]}
+            """;
+        var (provider, handler) = Create(h => h.Route("/isbn/9780261102217.json", HttpStatusCode.OK, json));
+
+        var result = await provider.LookupIsbnAsync("9780261102217", TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsOk);
+        Assert.Empty(result.Value!.Authors);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task LookupIsbnAsync_AuthorEndpointFails_ReturnsEditionWithEmptyAuthors()
+    {
+        var (provider, _) = Create(h => h.RouteFixture("/isbn/9780261102217.json", "OpenLibrary/isbn-9780261102217.json"));
+
+        var result = await provider.LookupIsbnAsync("9780261102217", TestContext.Current.CancellationToken);
+
+        Assert.True(result.IsOk);
+        Assert.Empty(result.Value!.Authors);
+    }
+
     [Theory]
     [InlineData("OL27482W")]
     [InlineData("/works/OL27482W")]
