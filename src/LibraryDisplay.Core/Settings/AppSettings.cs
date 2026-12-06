@@ -1,4 +1,5 @@
 using LibraryDisplay.Core.Domain;
+using LibraryDisplay.Core.Layout;
 
 namespace LibraryDisplay.Core.Settings;
 
@@ -70,6 +71,13 @@ public sealed record AppSettings
     /// <summary>Bookends, plants, candles, ornaments and brick figures in free shelf space (spec §12.2).</summary>
     public bool ShowDecorations { get; init; } = true;
 
+    public ShelfAlignment ShelfAlignment { get; init; } = ShelfAlignment.Alternating;
+    public ShelfFillMode ShelfFillMode { get; init; } = ShelfFillMode.Spread;
+    public ShelfSortOrder ShelfSortOrder { get; init; } = ShelfSortOrder.Rainbow;
+    public SortDirection SortDirection { get; init; } = SortDirection.Ascending;
+    public DecorationCategories DecorationCategories { get; init; } = DecorationCategories.All;
+    public BookcaseStyle GlobalBookcaseStyle { get; init; } = BookcaseStyle.Auto;
+
     /// <summary>Google Books API key encrypted with <see cref="ISecretProtector"/> (base64), or null.</summary>
     public string? GoogleApiKeyProtected { get; init; }
 
@@ -88,6 +96,17 @@ public sealed record AppSettings
     }
 
     public Mood ResolveMood() => Moods.Resolve(Mood, CustomColor);
+
+    public ShelfLayoutOptions ToLayoutOptions() => new()
+    {
+        Alignment = ShelfAlignment,
+        FillMode = ShelfFillMode,
+        SortOrder = ShelfSortOrder,
+        SortDirection = SortDirection,
+        ShowDecorations = ShowDecorations,
+        DecorationCategories = DecorationCategories,
+        GlobalBookcaseStyle = GlobalBookcaseStyle,
+    };
 
     /// <summary>Clamps out-of-range values (hand-edited files) and fills blanks with defaults.</summary>
     public AppSettings Normalized()
@@ -112,6 +131,12 @@ public sealed record AppSettings
             SpineTextDirection = Enum.IsDefined(SpineTextDirection) ? SpineTextDirection : SpineTextDirection.TopToBottom,
             SearchHotkey = string.IsNullOrWhiteSpace(SearchHotkey) ? DefaultSearchHotkey : SearchHotkey.Trim(),
             MaxFpsWhileAnimating = Math.Clamp(MaxFpsWhileAnimating, MinFps, MaxFps),
+            ShelfAlignment = Enum.IsDefined(ShelfAlignment) ? ShelfAlignment : ShelfAlignment.Alternating,
+            ShelfFillMode = Enum.IsDefined(ShelfFillMode) ? ShelfFillMode : ShelfFillMode.Spread,
+            ShelfSortOrder = Enum.IsDefined(ShelfSortOrder) ? ShelfSortOrder : ShelfSortOrder.Rainbow,
+            SortDirection = Enum.IsDefined(SortDirection) ? SortDirection : SortDirection.Ascending,
+            DecorationCategories = DecorationCategories & DecorationCategories.All,
+            GlobalBookcaseStyle = Enum.IsDefined(GlobalBookcaseStyle) ? GlobalBookcaseStyle : BookcaseStyle.Auto,
             GoogleApiKeyProtected = string.IsNullOrWhiteSpace(GoogleApiKeyProtected) ? null : GoogleApiKeyProtected,
             ManagerScalePercent = ManagerScalePercent is { } percent ? ManagerScale.Snap(percent) : null,
         };

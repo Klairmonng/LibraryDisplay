@@ -12,6 +12,7 @@ public static class Migrations
     [
         new(1, "initial schema + default genres", ApplyV1),
         new(2, "manual shelf order", ApplyV2),
+        new(3, "bookcase style per genre", ApplyV3),
     ];
 
     public static int LatestVersion => All[^1].Version;
@@ -96,6 +97,13 @@ public static class Migrations
             CREATE TRIGGER tr_shelf_ins AFTER INSERT ON shelf_positions BEGIN UPDATE meta SET value = value + 1 WHERE key = 'change_count'; END;
             CREATE TRIGGER tr_shelf_upd AFTER UPDATE ON shelf_positions BEGIN UPDATE meta SET value = value + 1 WHERE key = 'change_count'; END;
             CREATE TRIGGER tr_shelf_del AFTER DELETE ON shelf_positions BEGIN UPDATE meta SET value = value + 1 WHERE key = 'change_count'; END;
+            """);
+    }
+
+    private static void ApplyV3(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        Execute(connection, transaction, """
+            ALTER TABLE genres ADD COLUMN bookcase_style TEXT NOT NULL DEFAULT 'auto' CHECK (bookcase_style IN ('auto','classic_oak','dark_study','gothic','scifi','modern'));
             """);
     }
 

@@ -587,13 +587,12 @@ public sealed class LibraryEditorTests : DatabaseTestBase
     {
         var editor = Editor();
         var book = editor.Add(Draft(), null);
-        var shelfOrder = new ShelfOrderRepository(Database);
-        shelfOrder.SaveGenre(book.GenreId, new Dictionary<long, ShelfSlot> { [book.Id] = new(0, 0) });
+        editor.ShelfOrder.SaveGenre(book.GenreId, new Dictionary<long, ShelfSlot> { [book.Id] = new(0, 0) });
         var fantasy = Genres.GetAll().First(g => g.Name == "Fantasy").Id;
 
         editor.Update(book.Id, Draft() with { GenreId = fantasy });
 
-        Assert.False(shelfOrder.GetAll().ContainsKey(book.Id));
+        Assert.False(editor.ShelfOrder.GetAll().ContainsKey(book.Id));
         Assert.Equal(fantasy, Books.Get(book.Id)!.GenreId);
     }
 

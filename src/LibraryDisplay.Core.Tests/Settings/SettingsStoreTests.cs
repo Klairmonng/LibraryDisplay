@@ -1,6 +1,7 @@
 using System.Runtime.Versioning;
 using System.Text;
 using LibraryDisplay.Core.Domain;
+using LibraryDisplay.Core.Layout;
 using LibraryDisplay.Core.Settings;
 
 namespace LibraryDisplay.Core.Tests.Settings;
@@ -46,6 +47,12 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(60, settings.MaxFpsWhileAnimating);
         Assert.Equal(BackgroundSetting.Default, settings.BackgroundFor(MoodId.Dusk));
         Assert.Null(settings.ManagerScalePercent);
+        Assert.Equal(ShelfAlignment.Alternating, settings.ShelfAlignment);
+        Assert.Equal(ShelfFillMode.Spread, settings.ShelfFillMode);
+        Assert.Equal(ShelfSortOrder.Rainbow, settings.ShelfSortOrder);
+        Assert.Equal(SortDirection.Ascending, settings.SortDirection);
+        Assert.Equal(DecorationCategories.All, settings.DecorationCategories);
+        Assert.Equal(BookcaseStyle.Auto, settings.GlobalBookcaseStyle);
     }
 
     [Fact]
@@ -83,6 +90,70 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(150, loaded.ManagerScalePercent);
         Assert.Equal(new BackgroundSetting(BackgroundStyle.SeeThrough, 35), loaded.BackgroundFor(MoodId.Dusk));
         Assert.Equal(BackgroundSetting.Default, loaded.BackgroundFor(MoodId.Forest));
+    }
+
+    [Theory]
+    [InlineData(DecorationCategories.None)]
+    [InlineData(DecorationCategories.Bookends)]
+    [InlineData(DecorationCategories.BrickFigures)]
+    [InlineData(DecorationCategories.Bookends | DecorationCategories.Plants)]
+    [InlineData(DecorationCategories.Lights | DecorationCategories.Ornaments | DecorationCategories.BrickFigures)]
+    [InlineData(DecorationCategories.All)]
+    public void SaveThenLoad_LayoutAndStyleSettingsAndDecorationFlags_RoundTrip(DecorationCategories categories)
+    {
+        var saved = AppSettings.Default with
+        {
+            ShowDecorations = false,
+            ShelfAlignment = ShelfAlignment.Center,
+            ShelfFillMode = ShelfFillMode.TopDown,
+            ShelfSortOrder = ShelfSortOrder.Author,
+            SortDirection = SortDirection.Descending,
+            DecorationCategories = categories,
+            GlobalBookcaseStyle = BookcaseStyle.Gothic,
+        };
+
+        _store.Save(saved);
+        var loaded = _store.Load();
+
+        Assert.False(loaded.ShowDecorations);
+        Assert.Equal(ShelfAlignment.Center, loaded.ShelfAlignment);
+        Assert.Equal(ShelfFillMode.TopDown, loaded.ShelfFillMode);
+        Assert.Equal(ShelfSortOrder.Author, loaded.ShelfSortOrder);
+        Assert.Equal(SortDirection.Descending, loaded.SortDirection);
+        Assert.Equal(categories, loaded.DecorationCategories);
+        Assert.Equal(BookcaseStyle.Gothic, loaded.GlobalBookcaseStyle);
+
+        var options = loaded.ToLayoutOptions();
+        Assert.Equal(ShelfAlignment.Center, options.Alignment);
+        Assert.Equal(ShelfFillMode.TopDown, options.FillMode);
+        Assert.Equal(ShelfSortOrder.Author, options.SortOrder);
+        Assert.Equal(SortDirection.Descending, options.SortDirection);
+        Assert.False(options.ShowDecorations);
+        Assert.Equal(categories, options.DecorationCategories);
+        Assert.Equal(BookcaseStyle.Gothic, options.GlobalBookcaseStyle);
+    }
+
+    [Fact]
+    public void Normalized_InvalidLayoutAndStyleEnums_FallBackToDefaultsAndMaskFlags()
+    {
+        var invalid = AppSettings.Default with
+        {
+            ShelfAlignment = (ShelfAlignment)99,
+            ShelfFillMode = (ShelfFillMode)99,
+            ShelfSortOrder = (ShelfSortOrder)99,
+            SortDirection = (SortDirection)99,
+            DecorationCategories = (DecorationCategories)0xFF,
+            GlobalBookcaseStyle = (BookcaseStyle)99,
+        };
+
+        var normalized = invalid.Normalized();
+
+        Assert.Equal(ShelfAlignment.Alternating, normalized.ShelfAlignment);
+        Assert.Equal(ShelfFillMode.Spread, normalized.ShelfFillMode);
+        Assert.Equal(ShelfSortOrder.Rainbow, normalized.ShelfSortOrder);
+        Assert.Equal(SortDirection.Ascending, normalized.SortDirection);
+        Assert.Equal(DecorationCategories.All, normalized.DecorationCategories);
+        Assert.Equal(BookcaseStyle.Auto, normalized.GlobalBookcaseStyle);
     }
 
     [Fact]
@@ -154,6 +225,12 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(MoodId.Ember, settings.Mood);
         Assert.Equal(DisplayMode.Wallpaper, settings.Mode);
         Assert.Equal(AppSettings.DefaultCustomColor, settings.CustomColor);
+        Assert.Equal(ShelfAlignment.Alternating, settings.ShelfAlignment);
+        Assert.Equal(ShelfFillMode.Spread, settings.ShelfFillMode);
+        Assert.Equal(ShelfSortOrder.Rainbow, settings.ShelfSortOrder);
+        Assert.Equal(SortDirection.Ascending, settings.SortDirection);
+        Assert.Equal(DecorationCategories.All, settings.DecorationCategories);
+        Assert.Equal(BookcaseStyle.Auto, settings.GlobalBookcaseStyle);
     }
 
     [Fact]

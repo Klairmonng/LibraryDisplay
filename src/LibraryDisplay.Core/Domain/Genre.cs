@@ -26,4 +26,5 @@ public static class GenreOrders
 public sealed record Genre(long Id, string Name, int SortOrder, IReadOnlyList<string> Keywords, bool IsOther)
 {
     public GenreOrder Order { get; init; } = GenreOrder.Rainbow;
+    public BookcaseStyle Style { get; init; } = BookcaseStyle.Auto;
 }
