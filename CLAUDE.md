@@ -11,7 +11,7 @@ Windows desktop app showing the user's owned books as a cozy 3D library (genre b
 
 ## Commands
 - Build/test Core: `dotnet build`, `dotnet test` (global.json: any 10.0.x SDK, latestFeature; MTP runner).
-- Run Display: `<godot console exe> --path game -- --demo --windowed`. Review shots: `.\tools\screenshots.ps1 [scenario…]` → `screenshots\contact-sheet.png` (scenarios: idle, closeup, focus, focus-low, click-focus, drag-hold, drag, multi, last, empty, glide, click-sign, mood-*, hover, pull-mid, inspect, inspect-turned, open, open-kindle, open-audio, search, travel, travel-arrive).
+- Run Display: `<godot console exe> --path game -- --demo --windowed`. Review shots: `.\tools\screenshots.ps1 [scenario…]` → `screenshots\contact-sheet.png` (scenarios: idle, closeup, focus, focus-low, click-focus, drag-hold, drag, multi, last, empty, glide, click-sign, mood-*, hover, pull-mid, inspect, inspect-turned, open, open-kindle, open-audio, search, travel, travel-arrive, seethrough, seethrough-wallpaper; Manager: manager, manager-search-empty/-en/-bg, manager-isbn, manager-editions-hc/-pb, manager-confirm, manager-manual, manager-save, manager-library, manager-library-filter, manager-edit, manager-genres, manager-settings — not in the default list; search/isbn/editions/confirm hit live Open Library and can time out). Idle cost: `tools/spike/measure-idle.ps1 -TargetPid <child Godot pid> -Seconds 60`.
 - Live API smoke tests (explicit only): `dotnet test --project src/LibraryDisplay.Core.Tests -- --explicit only`.
 - Godot C# build: `dotnet build game/LibraryDisplay.csproj` (the headless `--build-solutions --quit` hung once). Exe: `$LOCALAPPDATA/Microsoft/WinGet/Packages/GodotEngine.GodotEngine.Mono_Microsoft.Winget.Source_8wekyb3d8bbwe/Godot_v4.7.2-stable_mono_win64/Godot_v4.7.2-stable_mono_win64_console.exe`.
 - Commits: `git -c user.name=klairmonng -c user.email=<user email> commit ...` (no global git identity). Conventional Commits.
@@ -24,6 +24,7 @@ Windows desktop app showing the user's owned books as a cozy 3D library (genre b
 - Tests `Method_Scenario_Expected`; provider tests use fixtures in `src/LibraryDisplay.Core.Tests/Fixtures/`; live tests `[Fact(Explicit = true)]` + `[Trait("Category","Live")]`.
 - Use `System.Environment` explicitly in Godot code (ambiguous with Godot.Environment).
 - Python console is cp1252: set PYTHONIOENCODING=utf-8 when printing Cyrillic.
+- Edit text files as UTF-8 (keep BOM/CRLF as found); Windows PowerShell 5.1's ANSI page here is 1251 and once garbled Cyrillic. `Repository/SourceEncodingTests` fails on such mojibake.
 
 ## Key decisions
 - Full spec: `.10x/specs/2026-12-04-library-display-design.md`; ADRs in `.10x/adrs/`; task list in `.10x/decisions/engineering-manager/library-display.md`.
@@ -31,6 +32,7 @@ Windows desktop app showing the user's owned books as a cozy 3D library (genre b
 - net10.0 not net8.0: .NET 8 out of support; Godot 4.7.2 runs fine on it (ADR-005).
 - Open Library default; Google Books needs user's own key (keyless returns 429) (ADR-004).
 - Google key stored DPAPI-encrypted in settings.json.
+- Manager size: Settings → Manager (null = automatic = system DPI / 96, or 75–300 %) via `Window.ContentScaleFactor` (`Manager/ManagerWindow.cs`), because Godot runs system-DPI-aware and never scales its UI.
 - M2 checkpoint (spec §12): last unit of a genre spreads over all shelves; Core plans decorations; drag-to-reorder makes a genre manual (`shelf_positions`), "Sort by colour" resets; click a bookcase → focus view (fills width, wheel scrolls shelves).
 
 ## How we work

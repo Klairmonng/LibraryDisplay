@@ -73,6 +73,9 @@ public sealed record AppSettings
     /// <summary>Google Books API key encrypted with <see cref="ISecretProtector"/> (base64), or null.</summary>
     public string? GoogleApiKeyProtected { get; init; }
 
+    /// <summary>Manager text and control size in percent (<see cref="ManagerScale"/>); null = the Windows display scale.</summary>
+    public int? ManagerScalePercent { get; init; }
+
     public static AppSettings Default { get; } = new();
 
     public BackgroundSetting BackgroundFor(MoodId mood) =>
@@ -110,6 +113,7 @@ public sealed record AppSettings
             SearchHotkey = string.IsNullOrWhiteSpace(SearchHotkey) ? DefaultSearchHotkey : SearchHotkey.Trim(),
             MaxFpsWhileAnimating = Math.Clamp(MaxFpsWhileAnimating, MinFps, MaxFps),
             GoogleApiKeyProtected = string.IsNullOrWhiteSpace(GoogleApiKeyProtected) ? null : GoogleApiKeyProtected,
+            ManagerScalePercent = ManagerScalePercent is { } percent ? ManagerScale.Snap(percent) : null,
         };
     }
 }

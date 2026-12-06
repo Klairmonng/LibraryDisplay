@@ -169,26 +169,26 @@ public partial class ScreenshotRunner : Node
         {
             case "hover":
             {
-                var book = await ShowBookAsync(scene, "РџРѕРґ РёРіРѕС‚Рѕ");
-                scene.PointerMove(scene.ScreenPointOf(book!));
+                var book = await ShowBookAsync(scene, "Под игото");
+                scene.PointerMove(scene.ScreenPointOf(book));
                 await Wait(Timings.HoverSeconds + 0.1);
-                log.LogInformation("HOVER book {Id}: hovered={Hovered}", book!.Book.Id, scene.Hovered?.Book.Id);
+                log.LogInformation("HOVER book {Id}: hovered={Hovered}", book.Book.Id, scene.Hovered?.Book.Id);
                 break;
             }
 
             case "pull-mid":
             {
-                var book = await ShowBookAsync(scene, "РџРѕРґ РёРіРѕС‚Рѕ");
-                Click(scene, scene.ScreenPointOf(book!));
+                var book = await ShowBookAsync(scene, "Под игото");
+                Click(scene, scene.ScreenPointOf(book));
                 await Wait((Timings.TipSeconds + Timings.SlideSeconds) * 0.85);
-                log.LogInformation("PULL book {Id}: state={State}", book!.Book.Id, scene.Interaction.State);
+                log.LogInformation("PULL book {Id}: state={State}", book.Book.Id, scene.Interaction.State);
                 break;
             }
 
             case "inspect" or "inspect-turned" or "open":
             {
-                var book = await InspectAsync(scene, "РџРѕРґ РёРіРѕС‚Рѕ", log);
-                if (book is not null && name == "inspect-turned")
+                var book = await InspectAsync(scene, "Под игото", log);
+                if (name == "inspect-turned")
                 {
                     var from = scene.ScreenPointOf(book, 0.5f);
                     scene.PointerDown(from);
@@ -200,7 +200,7 @@ public partial class ScreenshotRunner : Node
 
                     scene.PointerUp(from + new Vector2(84, 36));
                 }
-                else if (book is not null && name == "open")
+                else if (name == "open")
                 {
                     await OpenAsync(scene, log);
                 }
@@ -210,11 +210,8 @@ public partial class ScreenshotRunner : Node
 
             case "open-kindle" or "open-audio":
             {
-                if (await InspectAsync(scene, name == "open-kindle" ? "Mistborn" : "РђРЅРЅР° РљР°СЂРµРЅРёРЅР°", log) is not null)
-                {
-                    await OpenAsync(scene, log);
-                }
-
+                await InspectAsync(scene, name == "open-kindle" ? "Mistborn" : "Анна Каренина", log);
+                await OpenAsync(scene, log);
                 break;
             }
 
@@ -249,13 +246,10 @@ public partial class ScreenshotRunner : Node
     }
 
     /// <summary>Focuses the book's bookcase and scrolls to its shelf.</summary>
-    private async Task<BookNode?> ShowBookAsync(LibraryScene scene, string title)
+    private async Task<BookNode> ShowBookAsync(LibraryScene scene, string title)
     {
-        var book = scene.Books.FirstOrDefault(b => b.Book.Title == title);
-        if (book is null)
-        {
-            return null;
-        }
+        var book = scene.Books.FirstOrDefault(b => b.Book.Title == title)
+            ?? throw new InvalidOperationException($"Book '{title}' not in the demo library");
 
         scene.Rig.GoTo(book.UnitIndex, animate: false);
         scene.Rig.Focus(book.UnitIndex, animate: false);
@@ -264,15 +258,9 @@ public partial class ScreenshotRunner : Node
         return book;
     }
 
-    private async Task<BookNode?> InspectAsync(LibraryScene scene, string title, ILogger log)
+    private async Task<BookNode> InspectAsync(LibraryScene scene, string title, ILogger log)
     {
         var book = await ShowBookAsync(scene, title);
-        if (book is null)
-        {
-            log.LogWarning("Book '{Title}' not in the demo library", title);
-            return null;
-        }
-
         Click(scene, scene.ScreenPointOf(book));
         var state = await WaitForStateAsync(scene, InteractionState.Inspecting, 3);
         log.LogInformation("INSPECT book {Id} '{Title}' ({Format}): state={State}", book.Book.Id, book.Book.Title, book.Book.Format, state);

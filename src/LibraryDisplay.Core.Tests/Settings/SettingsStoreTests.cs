@@ -45,6 +45,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal("Ctrl+Alt+F", settings.SearchHotkey);
         Assert.Equal(60, settings.MaxFpsWhileAnimating);
         Assert.Equal(BackgroundSetting.Default, settings.BackgroundFor(MoodId.Dusk));
+        Assert.Null(settings.ManagerScalePercent);
     }
 
     [Fact]
@@ -62,6 +63,7 @@ public sealed class SettingsStoreTests : IDisposable
             StartWithWindows = true,
             PauseOnBattery = true,
             MaxFpsWhileAnimating = 120,
+            ManagerScalePercent = 150,
         };
         saved = saved.WithBackground(MoodId.Dusk, new BackgroundSetting(BackgroundStyle.SeeThrough, 35));
 
@@ -78,6 +80,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.True(loaded.StartWithWindows);
         Assert.True(loaded.PauseOnBattery);
         Assert.Equal(120, loaded.MaxFpsWhileAnimating);
+        Assert.Equal(150, loaded.ManagerScalePercent);
         Assert.Equal(new BackgroundSetting(BackgroundStyle.SeeThrough, 35), loaded.BackgroundFor(MoodId.Dusk));
         Assert.Equal(BackgroundSetting.Default, loaded.BackgroundFor(MoodId.Forest));
     }
@@ -126,6 +129,7 @@ public sealed class SettingsStoreTests : IDisposable
               // hand-edited
               "maxFpsWhileAnimating": 1000,
               "monitorIndex": -3,
+              "managerScalePercent": 1000,
               "searchHotkey": "  ",
               "backgrounds": { "forest": { "style": "seeThrough", "opacityPercent": 2 } },
             }
@@ -135,6 +139,7 @@ public sealed class SettingsStoreTests : IDisposable
 
         Assert.Equal(AppSettings.MaxFps, settings.MaxFpsWhileAnimating);
         Assert.Null(settings.MonitorIndex);
+        Assert.Equal(ManagerScale.Max, settings.ManagerScalePercent);
         Assert.Equal(AppSettings.DefaultSearchHotkey, settings.SearchHotkey);
         Assert.Equal(new BackgroundSetting(BackgroundStyle.SeeThrough, 10), settings.BackgroundFor(MoodId.Forest));
     }

@@ -167,11 +167,7 @@ public partial class Bootstrap : Node
         var window = GetWindow();
         window.Title = ManagerInstance.WindowTitle;
         window.Borderless = false;
-        window.MinSize = new Vector2I(1100, 700);
-        var screen = DisplayServer.GetPrimaryScreen();
-        var usable = DisplayServer.ScreenGetUsableRect(screen);
-        window.Size = new Vector2I(Math.Min(1440, usable.Size.X - 40), Math.Min(920, usable.Size.Y - 40));
-        window.Position = usable.Position + ((usable.Size - window.Size) / 2);
+        ManagerWindow.Place(window, ManagerWindow.ScaleFor(AppServices.Settings));
         Engine.MaxFps = 60;
 
         var root = new ManagerRoot();

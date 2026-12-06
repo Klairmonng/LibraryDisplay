@@ -21,6 +21,9 @@ public static unsafe class MonitorList
     [ThreadStatic]
     private static List<MonitorInfo>? s_found;
 
+    /// <summary>The DPI Godot's windows are laid out for (192 on a 200 % main monitor); Windows rescales them on other monitors.</summary>
+    public static int SystemDpi() => (int)User32.GetDpiForSystem();
+
     /// <param name="physical">Real pixels (for embedding); otherwise the coordinates Godot's windows use.</param>
     public static IReadOnlyList<MonitorInfo> All(bool physical = false)
     {

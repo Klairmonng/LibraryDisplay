@@ -7,13 +7,15 @@ using LibraryDisplay.Game.Scene;
 namespace LibraryDisplay.Game.Manager;
 
 /// <summary>
-/// Settings (spec §4.5, §3.9, §6): Google Books key, mood and background, decorations, spine text, monitor and mode,
-/// search hotkey, startup and battery. Every change is saved at once and sent to the running Display.
+/// Settings (spec §4.5, §3.9, §6): Manager size, Google Books key, mood and background, decorations, spine text,
+/// monitor and mode, search hotkey, startup and battery. Every change is saved at once and sent to the running Display.
 /// </summary>
 public partial class SettingsPage : ManagerPage
 {
     private const int AutoMonitor = 1000; // not -1: Godot treats id -1 as "assign one"
+    private const int AutoScale = 0; // the other sizes use their percent as id
     private readonly IReadOnlyList<MonitorInfo> _monitors;
+    private OptionButton _managerSize = null!;
     private LineEdit _key = null!;
     private Label _keyState = null!;
     private OptionButton _mood = null!;
@@ -39,6 +41,7 @@ public partial class SettingsPage : ManagerPage
         var column = Ui.Column(18);
         column.AddChild(Ui.Label("Settings", "Heading"));
         column.AddChild(Ui.Label("Changes are saved straight away.", "Muted"));
+        column.AddChild(SizeSection());
         column.AddChild(GoogleSection());
         column.AddChild(LookSection());
         column.AddChild(DesktopSection());
@@ -46,6 +49,24 @@ public partial class SettingsPage : ManagerPage
     }
 
     public override void Shown() => Load(Context.Settings);
+
+    private PanelContainer SizeSection()
+    {
+        var panel = new PanelContainer();
+        var column = Ui.Column(10);
+        panel.AddChild(column);
+        column.AddChild(Ui.Label("Manager", "Subheading"));
+        var form = Ui.Form();
+        column.AddChild(form);
+        var windows = ManagerScale.Resolve(null, MonitorList.SystemDpi());
+        _managerSize = Ui.Options(
+            new[] { ($"Automatic — like Windows ({windows} %)", AutoScale) }
+                .Concat(ManagerScale.Choices.Select(percent => ($"{percent} %", percent))),
+            AutoScale);
+        _managerSize.ItemSelected += _ => Changed();
+        Ui.AddField(form, "Text and button size", _managerSize);
+        return panel;
+    }
 
     private PanelContainer GoogleSection()
     {
@@ -141,7 +162,7 @@ public partial class SettingsPage : ManagerPage
         _battery.Toggled += _ => Changed();
         Ui.AddField(form, "Battery", _battery);
         column.AddChild(Ui.Label(
-            "Monitor, Show as and the find-a-book key apply at once. See-through backgrounds, startup and battery pausing arrive with the desktop integration (M5).",
+            "Monitor, Show as and the find-a-book key apply at once.",
             "Muted", wrap: true));
         return panel;
     }
@@ -149,6 +170,7 @@ public partial class SettingsPage : ManagerPage
     private void Load(AppSettings settings)
     {
         _loading = true;
+        _managerSize.Select(_managerSize.GetItemIndex(settings.ManagerScalePercent ?? AutoScale));
         _keyState.Text = Context.HasGoogleKey ? "A key is saved — Google Books is searched too." : "No key — searching Open Library only.";
         _mood.Select(_mood.GetItemIndex((int)settings.Mood));
         _custom.Color = settings.CustomColor.ToColor();
@@ -180,6 +202,7 @@ public partial class SettingsPage : ManagerPage
         var mood = (MoodId)_mood.GetSelectedId();
         var moodChanged = mood != current.Mood;
         var monitorId = _monitor.GetSelectedId();
+        var size = _managerSize.GetSelectedId();
         var next = current with
         {
             Mood = mood,
@@ -192,6 +215,7 @@ public partial class SettingsPage : ManagerPage
             SearchHotkey = string.IsNullOrWhiteSpace(_hotkey.Text) ? AppSettings.DefaultSearchHotkey : _hotkey.Text.Trim(),
             StartWithWindows = _startup.ButtonPressed,
             PauseOnBattery = _battery.ButtonPressed,
+            ManagerScalePercent = size == AutoScale ? null : size,
         };
 
         // The background row edits the mood shown; switching mood shows that mood's own background.
@@ -206,6 +230,11 @@ public partial class SettingsPage : ManagerPage
         }
 
         Context.SaveSettings(next);
+        if (!Context.Offline) // screenshots draw at a fixed size
+        {
+            ManagerWindow.Rescale(GetWindow(), ManagerWindow.ScaleFor(Context.Settings));
+        }
+
         Root.Toast("Settings saved.");
         Load(Context.Settings);
     }
