@@ -7,7 +7,7 @@ using LibraryDisplay.Game.Scene;
 
 namespace LibraryDisplay.Game.Manager;
 
-/// <summary>All books (spec §4.5): filter by text, genre and format; edit (incl. cover) or delete.</summary>
+/// <summary>All books (spec §4.5): filter by text, genre, format and reading status; edit (incl. cover), toggle status or delete.</summary>
 public partial class LibraryListPage : ManagerPage
 {
     private const int AllId = 1000; // not -1: Godot treats id -1 as "assign one"
@@ -15,9 +15,11 @@ public partial class LibraryListPage : ManagerPage
     private LineEdit _filter = null!;
     private OptionButton _genre = null!;
     private OptionButton _format = null!;
+    private OptionButton _status = null!;
     private Tree _tree = null!;
     private Label _count = null!;
     private Button _edit = null!;
+    private Button _toggleStatus = null!;
     private Button _delete = null!;
     private IReadOnlyList<Genre> _genres = [];
     private IReadOnlyList<Book> _all = [];
@@ -39,12 +41,16 @@ public partial class LibraryListPage : ManagerPage
         _format = Ui.Options(new[] { ("All formats", AllId) }.Concat(BookFormats.All.Select(f => (f.DisplayName(), (int)f))), AllId);
         _format.CustomMinimumSize = new Vector2(180, 0);
         _format.ItemSelected += _ => Refresh();
-        column.AddChild(Ui.Row(_filter, _genre, _format));
+        _status = Ui.Options(new[] { ("All statuses", AllId) }.Concat(ReadingStatuses.All.Select(s => (s.DisplayName(), (int)s))), AllId);
+        _status.CustomMinimumSize = new Vector2(160, 0);
+        _status.Name = "StatusFilter";
+        _status.ItemSelected += _ => Refresh();
+        column.AddChild(Ui.Row(_filter, _genre, _format, _status));
 
         _tree = new Tree
         {
             Name = "Books",
-            Columns = 4,
+            Columns = 5,
             HideRoot = true,
             ColumnTitlesVisible = true,
             SelectMode = Tree.SelectModeEnum.Row,
@@ -54,11 +60,13 @@ public partial class LibraryListPage : ManagerPage
         _tree.SetColumnTitle(1, "Author");
         _tree.SetColumnTitle(2, "Genre");
         _tree.SetColumnTitle(3, "Format");
+        _tree.SetColumnTitle(4, "Status");
         _tree.SetColumnExpandRatio(0, 3);
         _tree.SetColumnExpandRatio(1, 2);
         _tree.SetColumnExpandRatio(2, 1);
         _tree.SetColumnExpandRatio(3, 1);
-        foreach (var c in new[] { 0, 1, 2, 3 })
+        _tree.SetColumnExpandRatio(4, 1);
+        foreach (var c in new[] { 0, 1, 2, 3, 4 })
         {
             _tree.SetColumnTitleAlignment(c, HorizontalAlignment.Left);
             _tree.SetColumnClipContent(c, true);
@@ -69,8 +77,10 @@ public partial class LibraryListPage : ManagerPage
         column.AddChild(_tree);
 
         _edit = Ui.Button("Edit / change cover…", EditSelected, "PrimaryButton");
+        _toggleStatus = Ui.Button("Mark To Be Read", ToggleSelectedStatus);
+        _toggleStatus.Name = "ToggleStatus";
         _delete = Ui.Button("Delete…", DeleteSelected, "DangerButton");
-        column.AddChild(Ui.Row(_edit, _delete, Ui.Spacer(0, expand: true), Ui.Button("＋ Add a book", () => Root.ShowSection(ManagerSection.Add))));
+        column.AddChild(Ui.Row(_edit, _toggleStatus, _delete, Ui.Spacer(0, expand: true), Ui.Button("＋ Add a book", () => Root.ShowSection(ManagerSection.Add))));
     }
 
     public IReadOnlyList<Book> VisibleBooks { get; private set; } = [];
@@ -98,19 +108,22 @@ public partial class LibraryListPage : ManagerPage
         Refresh();
     }
 
-    private void Refresh()
+    private void Refresh(long? selectBookId = null)
     {
         var genreIndex = _genre.GetSelectedId();
         var formatId = _format.GetSelectedId();
+        var statusId = _status.GetSelectedId();
         var options = new LibraryFilterOptions(
             _filter.Text,
             genreIndex == AllId || genreIndex >= _genres.Count ? null : _genres[genreIndex].Id,
-            formatId == AllId ? null : (BookFormat)formatId);
+            formatId == AllId ? null : (BookFormat)formatId,
+            statusId == AllId ? null : (ReadingStatus)statusId);
         VisibleBooks = LibraryFilter.Apply(_all, options);
         var names = _genres.ToDictionary(g => g.Id, g => g.Name);
 
         _tree.Clear();
         var root = _tree.CreateItem();
+        TreeItem? toSelect = null;
         foreach (var book in VisibleBooks)
         {
             var item = _tree.CreateItem(root);
@@ -120,7 +133,22 @@ public partial class LibraryListPage : ManagerPage
             item.SetText(1, book.Authors.Replace("; ", ", ", StringComparison.Ordinal));
             item.SetText(2, names.GetValueOrDefault(book.GenreId, "?"));
             item.SetText(3, book.Format.DisplayName());
+            item.SetText(4, book.ReadingStatus.DisplayName());
+            if (book.ReadingStatus == ReadingStatus.ToBeRead)
+            {
+                item.SetCustomColor(4, ManagerTheme.WarningText);
+            }
+
             item.SetTooltipText(0, book.CoverFile is null ? "Plain cover" : "Has a cover image");
+            if (selectBookId == book.Id)
+            {
+                toSelect = item;
+            }
+        }
+
+        if (toSelect is not null)
+        {
+            toSelect.Select(0);
         }
 
         _count.Text = VisibleBooks.Count == _all.Count
@@ -146,9 +174,14 @@ public partial class LibraryListPage : ManagerPage
 
     private void UpdateButtons()
     {
-        var has = _tree.GetSelected() is not null;
+        var selected = Selected;
+        var has = selected is not null;
         _edit.Disabled = !has;
+        _toggleStatus.Disabled = !has;
         _delete.Disabled = !has;
+        _toggleStatus.Text = selected?.ReadingStatus == ReadingStatus.ToBeRead
+            ? "Mark Owned"
+            : "Mark To Be Read";
     }
 
     private void EditSelected()
@@ -157,6 +190,23 @@ public partial class LibraryListPage : ManagerPage
         {
             Root.Push(ConfirmPage.ForEdit(Root, book));
         }
+    }
+
+    private void ToggleSelectedStatus()
+    {
+        if (Selected is not { } book)
+        {
+            return;
+        }
+
+        var nextStatus = book.ReadingStatus == ReadingStatus.ToBeRead
+            ? ReadingStatus.Owned
+            : ReadingStatus.ToBeRead;
+        Context.Editor.SetReadingStatus(book.Id, nextStatus);
+        Context.Notify(new LibraryChangedMessage(book.Id, LibraryChange.Updated));
+        Root.Toast($"Marked “{book.Title}” as {nextStatus.DisplayName()}.");
+        _all = Context.Editor.Books.GetAll();
+        Refresh(book.Id);
     }
 
     private void DeleteSelected()
@@ -180,11 +230,22 @@ public partial class LibraryListPage : ManagerPage
             });
     }
 
+    public override void _ExitTree()
+    {
+        foreach (var texture in _swatches.Values)
+        {
+            texture.Dispose();
+        }
+
+        _swatches.Clear();
+        base._ExitTree();
+    }
+
     private Texture2D Swatch(Rgb color)
     {
         if (!_swatches.TryGetValue(color, out var texture))
         {
-            var image = Image.CreateEmpty(10, 22, false, Image.Format.Rgba8);
+            using var image = Image.CreateEmpty(10, 22, false, Image.Format.Rgba8);
             image.Fill(color.ToColor());
             texture = ImageTexture.CreateFromImage(image);
             _swatches[color] = texture;

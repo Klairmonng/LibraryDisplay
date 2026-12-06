@@ -101,6 +101,14 @@ public partial class ManagerScreenshotRunner : Node
             case "manager-genres":
                 root.ShowSection(ManagerSection.Genres);
                 return;
+            case "manager-import":
+                root.ShowSection(ManagerSection.Import);
+                if (root.Current is ImportCsvPage importPage)
+                {
+                    importPage.LoadCsvText(SampleGoodreadsCsv, "goodreads_library_export.csv");
+                }
+
+                return;
             case "manager-settings":
                 root.ShowSection(ManagerSection.Settings);
                 return;
@@ -121,6 +129,15 @@ public partial class ManagerScreenshotRunner : Node
         log.LogInformation("EDITIONS {Format}: covers={Count} matching={Matching} all={All}",
             format, page.Choices?.Items.Count, page.Choices?.Items.Count(c => c.FormatMatches), page.Choices?.ShowingAllCovers);
     }
+
+    private const string SampleGoodreadsCsv =
+        "Title,Author,Additional Authors,ISBN,ISBN13,Binding,Number of Pages,Bookshelves,Exclusive Shelf\n"
+        + "\"Под игото\",\"Иван Вазов\",,\"\",\"\",Hardcover,456,\"classics, bulgarian\",read\n"
+        + "\"The Name of the Wind\",\"Patrick Rothfuss\",,\"0756404746\",\"=\"\"9780756404741\"\"\",Paperback,662,\"fantasy, favorites\",read\n"
+        + "\"Project Hail Mary\",\"Andy Weir\",,\"0593135202\",\"=\"\"9780593135204\"\"\",Hardcover,476,\"sci-fi\",to-read\n"
+        + "\"Piranesi\",\"Susanna Clarke\",,\"163557563X\",\"=\"\"9781635575637\"\"\",Hardcover,272,\"fantasy\",to-read\n"
+        + "\"The Left Hand of Darkness\",\"Ursula K. Le Guin\",,\"0441478123\",\"=\"\"9780441478125\"\"\",Paperback,304,\"sci-fi, classics\",read\n"
+        + "\"Atomic Habits\",\"James Clear\",,\"0735211299\",\"=\"\"9780735211292\"\"\",Kindle Edition,320,\"non-fiction\",read\n";
 
     private static BookDraft Tyutyun(ManagerRoot root) => BookDraftFactory.Manual(root.Context.Genres) with
     {

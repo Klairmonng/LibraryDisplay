@@ -43,6 +43,7 @@ public partial class ConfirmPage : ManagerPage, IFileDropTarget
     private LineEdit _pages = null!;
     private OptionButton _format = null!;
     private OptionButton _genre = null!;
+    private OptionButton _readingStatus = null!;
     private ColorPickerButton _color = null!;
     private TextEdit _summary = null!;
     private Button _resetSummary = null!;
@@ -134,6 +135,7 @@ public partial class ConfirmPage : ManagerPage, IFileDropTarget
         _pages.Text = draft.PageCount?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
         _format.Select(_format.GetItemIndex((int)draft.Format));
         _genre.Select(Math.Max(0, _genre.GetItemIndex(IndexOfGenre(draft.GenreId))));
+        _readingStatus.Select(Math.Max(0, _readingStatus.GetItemIndex((int)draft.ReadingStatus)));
         _summary.Text = draft.Summary;
         _spineManual = draft.SpineColorManual;
         _summaryManual = draft.SummaryManual;
@@ -248,6 +250,7 @@ public partial class ConfirmPage : ManagerPage, IFileDropTarget
             PageCount = pages,
             Format = (BookFormat)_format.GetSelectedId(),
             GenreId = _genres[_genre.GetSelectedId()].Id,
+            ReadingStatus = (ReadingStatus)_readingStatus.GetSelectedId(),
             SpineColor = _color.Color.ToRgb(),
             SpineColorManual = _spineManual,
             Summary = _summary.Text,
@@ -354,6 +357,9 @@ public partial class ConfirmPage : ManagerPage, IFileDropTarget
         Ui.AddField(form, "Format", _format);
         _genre = Ui.Options(_genres.Select((g, i) => (g.Name, i)), 0);
         Ui.AddField(form, "Genre", _genre);
+        _readingStatus = Ui.Options(ReadingStatuses.All.Select(s => (s.DisplayName(), (int)s)), (int)_draft.ReadingStatus);
+        _readingStatus.Name = "ReadingStatus";
+        Ui.AddField(form, "Reading status", _readingStatus);
 
         _language = new LineEdit { PlaceholderText = "bg, en, …", MaxLength = 2, CustomMinimumSize = new Vector2(90, 0) };
         _pages = new LineEdit { PlaceholderText = "e.g. 320", CustomMinimumSize = new Vector2(110, 0) };
@@ -501,6 +507,15 @@ public partial class ConfirmPage : ManagerPage, IFileDropTarget
         await ApplyCoverAsync(bytes.Value!, fromCatalogue ? "Cover from the catalogue." : "Cover from the web address.");
     }
 
+    public override void _ExitTree()
+    {
+        _existingCoverImage?.Dispose();
+        _existingCoverImage = null;
+        _newCover?.Preview.Dispose();
+        _newCover = null;
+        base._ExitTree();
+    }
+
     private async Task ApplyCoverAsync(byte[] bytes, string message)
     {
         try
@@ -508,9 +523,11 @@ public partial class ConfirmPage : ManagerPage, IFileDropTarget
             var cover = await ImageImport.PrepareAsync(bytes);
             if (!IsInstanceValid(this))
             {
+                cover.Preview.Dispose();
                 return;
             }
 
+            _newCover?.Preview.Dispose();
             _newCover = cover;
             _removeCover = false;
             _coverImage.Texture = ImageTexture.CreateFromImage(cover.Preview);
@@ -542,6 +559,7 @@ public partial class ConfirmPage : ManagerPage, IFileDropTarget
             return;
         }
 
+        _existingCoverImage?.Dispose();
         _existingCoverImage = image;
         _coverImage.Texture = ImageTexture.CreateFromImage(image);
         _coverStatus.Text = "Current cover.";

@@ -33,7 +33,7 @@ public abstract partial class ManagerPage : MarginContainer
 }
 
 /// <summary>
-/// The Manager window (spec §4): a sidebar (Add a book · Library · Genres · Settings) and a page area. The add flow
+/// The Manager window (spec §4): a sidebar (Add a book · Library · Import CSV · Genres · Settings) and a page area. The add flow
 /// (search → format &amp; cover → confirm) is a small stack with Back; picking a sidebar section clears it.
 /// A short message strip at the bottom confirms saves and reports problems.
 /// </summary>
@@ -112,6 +112,14 @@ public partial class ManagerRoot : Control
 
     public override void _ExitTree()
     {
+        foreach (var page in _stack)
+        {
+            if (page is ImportCsvPage import)
+            {
+                import.CancelEnrichment(waitBriefly: true);
+            }
+        }
+
         FreeDetachedPages();
         Context?.Dispose();
     }
@@ -137,6 +145,7 @@ public partial class ManagerRoot : Control
         {
             ManagerSection.Add => Search,
             ManagerSection.Library => new LibraryListPage(this),
+            ManagerSection.Import => new ImportCsvPage(this),
             ManagerSection.Genres => new GenresPage(this),
             _ => new SettingsPage(this),
         };
@@ -205,6 +214,11 @@ public partial class ManagerRoot : Control
 
     private void Detach(ManagerPage page)
     {
+        if (page is ImportCsvPage import)
+        {
+            import.CancelEnrichment();
+        }
+
         if (page.GetParent() == _host)
         {
             _host.RemoveChild(page);
@@ -251,6 +265,7 @@ public partial class ManagerRoot : Control
                  {
                      (ManagerSection.Add, "＋  Add a book"),
                      (ManagerSection.Library, "▤  Library"),
+                     (ManagerSection.Import, "↓  Import CSV"),
                      (ManagerSection.Genres, "◫  Genres"),
                      (ManagerSection.Settings, "⚙  Settings"),
                  })
@@ -277,12 +292,12 @@ public partial class ManagerRoot : Control
         }
         else if (files.Length > 0)
         {
-            Toast("Drop a cover image on a book's details page.", problem: true);
+            Toast("Drop a cover image on a book's details page, or a CSV file on Import CSV.", problem: true);
         }
     }
 }
 
-/// <summary>A page that accepts an image file dropped on the window (cover from Explorer).</summary>
+/// <summary>A page that accepts a file dropped on the window (cover image or CSV file from Explorer).</summary>
 public interface IFileDropTarget
 {
     void FileDropped(string path);
