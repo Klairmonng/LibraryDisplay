@@ -13,12 +13,14 @@
 - Idle: 0 % CPU / 0 % GPU in every mode; memory 347–376 MB working set, over the 300 MB budget (D3, open).
 
 ## Next
-- User runs the checklist (QA report §6) and gives the M4/M5 checkpoint verdict.
+- M4/M5 checkpoints passed (user, 2026-12-06). Not yet tried: Start with Windows, lock-screen pause (checklist).
+- M5 feedback: tray only has "Add or edit books…" to reach the Manager; add its own Manager/Settings item (`game/scripts/App/TrayMenu.cs`).
+- PR #9 (T6.1 QA + Manager text size) open into `dev`.
 - SDE: profile Display memory (D3). Small items D5–D7 in root `todo.md`.
-- T6.4 runbook + release notes after the verdicts.
+- T6.4 runbook + release notes (verdicts in; checklist results still wanted).
 
 ## Waiting on the user
-1. Commit/PR OK for this pass; checklist results; M4/M5 verdict.
+1. Merge PR #9; checklist results (Start with Windows, lock pause, installer, Defender).
 2. OK to download Sofia Sans + PT Serif (SIL OFL); Google Books key.
 
 ## Parked (user, after the main parts)
