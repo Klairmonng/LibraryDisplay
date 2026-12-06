@@ -22,6 +22,7 @@ public static class CoverRules
 
     public const string TooLargeMessage = "That image is larger than 10 MB.";
     public const string NotImageMessage = "That is not a JPEG, PNG or WebP image.";
+    public const string DamagedMessage = "That image could not be read (it may be damaged).";
 
     /// <summary>Accepts absolute http/https URLs only (spec §8).</summary>
     public static bool TryParseImageUrl(string? text, out Uri url)
@@ -60,6 +61,21 @@ public static class CoverRules
         }
 
         return ImageKind.Unknown;
+    }
+
+    /// <summary>
+    /// Null when the bytes are a JPEG, PNG or WebP whose header declares an acceptable size, otherwise the message to
+    /// show. Run it before decoding: the decoder allocates the whole bitmap first (<see cref="ImageHeader"/>).
+    /// </summary>
+    public static string? CheckHeader(ReadOnlySpan<byte> data)
+    {
+        var kind = Sniff(data);
+        if (kind == ImageKind.Unknown)
+        {
+            return NotImageMessage;
+        }
+
+        return ImageHeader.TryReadSize(data, kind, out var width, out var height) ? CheckDimensions(width, height) : DamagedMessage;
     }
 
     /// <summary>Null when the decoded size is acceptable, otherwise the message to show.</summary>

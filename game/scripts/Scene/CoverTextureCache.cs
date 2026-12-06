@@ -72,7 +72,12 @@ public sealed class CoverTextureCache(CanvasBaker canvas, FontLibrary fonts, Tex
             return null;
         }
 
-        var path = Path.Combine(paths.Covers, book.CoverFile);
+        if (paths.CoverPath(book.CoverFile) is not { } path)
+        {
+            log.LogWarning("Cover file name for book {Id} is not a plain file name; using a generated cover", book.Id);
+            return null;
+        }
+
         if (!File.Exists(path))
         {
             log.LogWarning("Cover file for book {Id} is missing; using a generated cover", book.Id);

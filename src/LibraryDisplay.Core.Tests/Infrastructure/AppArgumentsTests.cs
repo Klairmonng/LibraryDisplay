@@ -40,19 +40,18 @@ public sealed class AppArgumentsTests
     [Theory]
     [InlineData("--manager", AppMode.Manager)]
     [InlineData("--search", AppMode.Search)]
-    [InlineData("--spike=wallpaper", AppMode.Spike)]
     public void Parse_Mode_Recognised(string arg, AppMode mode)
     {
         Assert.Equal(mode, AppArguments.Parse([arg]).Mode);
     }
 
     [Fact]
-    public void Parse_SpikeArgs_KeepsSpikeNameAndIgnoresUnknown()
+    public void Parse_UnknownOption_Ignored()
     {
-        var args = AppArguments.Parse(["--spike=window", "--seconds=30"]);
+        var args = AppArguments.Parse(["--seconds=30", "--spike=window", "--demo"]);
 
-        Assert.Equal("window", args.Spike);
-        Assert.Equal(AppMode.Spike, args.Mode);
+        Assert.True(args.Demo);
+        Assert.Equal(AppMode.Display, args.Mode);
     }
 
     [Fact]

@@ -13,7 +13,7 @@ namespace LibraryDisplay.Game.App;
 
 /// <summary>
 /// Entry point (main scene root): parses arguments, starts logging, opens the library and routes to the Display,
-/// screenshot mode or the M0 spike harness. Unexpected exceptions are caught here, logged and shown.
+/// the Manager, search or screenshot mode. Unexpected exceptions are caught here, logged and shown.
 /// </summary>
 public partial class Bootstrap : Node
 {
@@ -26,12 +26,6 @@ public partial class Bootstrap : Node
     public override async void _Ready()
     {
         var arguments = AppArguments.Parse(OS.GetCmdlineUserArgs());
-        if (arguments.Mode == AppMode.Spike)
-        {
-            GetTree().CallDeferred(SceneTree.MethodName.ChangeSceneToFile, "res://scenes/spike.tscn");
-            return;
-        }
-
         try
         {
             AppServices.StartLogging(arguments);

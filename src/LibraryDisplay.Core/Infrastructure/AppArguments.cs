@@ -13,9 +13,6 @@ public enum AppMode
 
     /// <summary><c>--screenshot &lt;scenario&gt; --out &lt;file.png&gt;</c>: render one frame and exit (spec §9).</summary>
     Screenshot,
-
-    /// <summary><c>--spike=…</c>: M0 spike harness (temporary).</summary>
-    Spike,
 }
 
 /// <summary>
@@ -41,8 +38,6 @@ public sealed record AppArguments
 
     /// <summary>Overrides the data folder (tests, screenshots).</summary>
     public string? DataRoot { get; init; }
-
-    public string? Spike { get; init; }
 
     /// <summary>Options for a Manager started from this process (tray): same sample library / data folder.</summary>
     public IReadOnlyList<string> ManagerArguments()
@@ -112,9 +107,6 @@ public sealed record AppArguments
                 case "DATA":
                     result = result with { DataRoot = value };
                     break;
-                case "SPIKE":
-                    result = result with { Mode = AppMode.Spike, Spike = value ?? "window" };
-                    break;
                 case "DEMO":
                     result = result with { Demo = true };
                     consumedNext = false;
@@ -128,7 +120,7 @@ public sealed record AppArguments
                     consumedNext = false;
                     break;
                 default:
-                    consumedNext = false; // unknown options are ignored (e.g. spike-only --seconds)
+                    consumedNext = false; // unknown options are ignored
                     break;
             }
 

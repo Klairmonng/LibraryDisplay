@@ -1,24 +1,29 @@
 # Handoff
 
-**From:** SDE (Phase 4, M2 Static scene) — 2026-12-04
-**To:** SDE (M2 checkpoint follow-ups, then M3 Interaction)
+**From:** Security + SDE (Phase 5, M6 Verify) — 2026-12-06
+**To:** QA (T6.1 QA pass), then SDE/Tech writer (T6.4)
 **Feature slug:** `library-display`
 
 ## State
-- M2 built on `feature/m2-scene` (commits `40157aa`, `7a2875d`); not pushed / no PR yet.
-- 414 Core tests green; Godot project builds clean; 12 screenshot scenarios render (`.\tools\screenshots.ps1`).
-- Build log, deviations and findings: `decisions/sde/library-display.md` (M2 section).
+- M0–M5 merged into `dev` (PR #1–#6); v0.5.0 released (Inno Setup per-user installer).
+- T6.2 security review done: `decisions/security/library-display.md`. Fixed: pre-decode image size check
+  (`Core/Editing/ImageHeader`, `CoverRules.CheckHeader`), cover file name guard (`AppPaths.CoverPath`).
+  Accepted: watchdog AV heuristic risk, unsigned installer, http cover addresses, same-user pipe hold.
+- M0 spike harness removed; `tools/spike/*.ps1` kept as QA helpers.
+- 663 Core tests green (1 explicit skip); Godot build 0 warnings.
 
-## Waiting on the user (checkpoint)
-1. Does it look cozy? Main open question: genres with few books leave a 5-shelf unit mostly empty.
-2. OK to download Sofia Sans + PT Serif (SIL OFL) into `game/assets/fonts/` (picked up automatically by `FontLibrary`).
+## Next: T6.1 QA pass (PR2)
+- Run every screenshot scenario (`.\tools\screenshots.ps1`) and review the contact sheet.
+- Idle cost with `tools/spike/measure-idle.ps1` (window and wallpaper mode; target ≈ 0 % CPU/GPU, ~200 MB).
+- Exported build smoke test from `dist\` (`tools/package.ps1`): SQLite native DLL, tray, hotkey, pipe, Manager launch.
+- Write `decisions/qa/library-display.md` with results and a manual checklist for the user.
 
-## Next: M3 Interaction (T3.1–T3.6) after checkpoint changes
-- Book picking: add collision to `BookNode` and route clicks through `LibraryScene.Pick` (same path for forwarded input).
-- Front covers are hinge-ready (`BookNode.FrontHinge`, rotate about Y); e-reader screen surface is `BookRole.Screen`.
-- `CoverTextureCache.GetManyAsync` for the pulled-out book; `TravelPlanner` for search travel.
+## Waiting on the user
+1. M4/M5 checkpoint verdict (Manager with real EN + BG books; wallpaper mode, tray, pausing, see-through).
+2. Manual checklist outside the project folder: install, Start menu shortcuts, reboot with Start with Windows,
+   lock-screen pause, uninstall keeps the library, Defender reaction to the watchdog.
+3. OK to download Sofia Sans + PT Serif (SIL OFL); Google Books key; `dev` → `main` promotion.
 
-## Carry-forward findings
-- Vignette is 2D (CanvasLayer) → invisible see-through; move to 3D in T5.4.
-- Pop-up appears in the taskbar → tool-window style in T5.6.
-- `Engine.MaxFps` set from `AppSettings.MaxFpsWhileAnimating` (60) at Display start.
+## Parked (user, after the main parts)
+- Visual quality: book mesh seams/see-through cover side, back covers, varied spine fonts, Blender-made bookcase and
+  decorations, per-type decoration toggles (root `todo.md` → Future).

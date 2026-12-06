@@ -7,7 +7,7 @@ Windows desktop app showing the user's owned books as a cozy 3D library (genre b
 - Two processes (ADR-002): always-on Display + on-demand Manager (`--manager`), shared SQLite (Microsoft.Data.Sqlite, WAL) in `%LOCALAPPDATA%\LibraryDisplay\`.
 - Godot layer: `game/scripts/App/` (Bootstrap = main-scene root in `scenes/main.tscn`, AppServices, FileLogSink), `Scene/` (LibraryScene = picking/drag/relayout, CarouselRig = overview+focus camera, HudButton, BookMeshFactory, DecorationModels, SpineBaker, MoodController…), `Interaction/` (InteractionController = pull-out/inspect/open/put back, TravelDirector), `Search/SearchPopup` (owned native window), `Tools/ScreenshotRunner`.
 - Desktop interop only in `game/scripts/Desktop/` (WallpaperHost, MouseForwarder, ForegroundHelper, DesktopWallpaperReader, Native/Win32.cs).
-- Spike harness `game/scripts/Spikes/SpikeRunner.cs`; scripts in `tools/spike/`.
+- M0 spike harness removed (M6); its helper scripts stay in `tools/spike/` (capture a monitor, drive real mouse input, measure idle CPU/GPU).
 
 ## Commands
 - Build/test Core: `dotnet build`, `dotnet test` (global.json: any 10.0.x SDK, latestFeature; MTP runner).

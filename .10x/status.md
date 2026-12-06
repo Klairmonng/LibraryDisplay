@@ -1,8 +1,8 @@
 # Project Status — libraryDisplay
 
 **Feature:** `library-display` (v1)
-**Current phase:** Phase 4 — Implementation: M0–M3 merged; M4 Manager (T4.1–T4.7) built, user checkpoint pending; early M5 slice (wallpaper mode, global hotkey, restore watchdog) built
-**Last updated:** 2026-12-05
+**Current phase:** Phase 5 — Verification: M0–M5 merged into `dev` (v0.5.0 released with installer); M6 started: T6.2 security review done (PR1), T6.1 QA next
+**Last updated:** 2026-12-06
 
 ## Phase tracker
 
@@ -12,8 +12,8 @@
 | 1. Strategy | Done: build verdict, stack, user stories, success criteria |
 | 2. Design (ADRs) | Done: ADR-001..004, architect + staff-engineer decisions |
 | 3. Planning | Done: task list below |
-| 4. Implementation | In progress: M0–M3 done; M4 Manager built 2026-12-05, checkpoint pending |
-| 5. Verification | Not started |
+| 4. Implementation | Done: M0–M5 merged into `dev` (PR #1–#6), v0.5.0 released 2026-12-05; user checkpoints M4/M5 pending |
+| 5. Verification | In progress: T6.2 security review 2026-12-06 (`decisions/security/library-display.md`); T6.1 QA next |
 | 6. Delivery | Not started |
 
 ## Environment facts (discovered 2026-12-03)
@@ -32,7 +32,8 @@
 
 ## Blockers
 
-- M4 checkpoint: user to add real EN + BG books in the Manager and watch the Display.
+- M4/M5 checkpoint: user to add real EN + BG books in the Manager and try wallpaper mode, tray, pausing, see-through.
+- User checklist (outside the project folder): installer, Start menu shortcuts, reboot with Start with Windows, lock-screen pause.
 - User OK needed to download Sofia Sans + PT Serif (SIL OFL) into `game/assets/fonts/`.
 - Google Books key from the user still wanted (Settings page field ready; Open Library only until then).
 
@@ -41,9 +42,9 @@
 | Milestone | Tasks | State |
 |-----------|-------|-------|
 | M0 Toolchain + spikes | T0.1 scaffold · T0.2 SQLite in Godot · T0.3 embed · T0.4 forward + pop-up · T0.5 see-through · T0.6 idle cost | **Done** — all pass (see-through 2D-UI caveat); verdicts in `decisions/sde/library-display.md` |
-| M1 Core | T1.1–T1.10 | **Done** — 390 tests green; branch `feature/m1-core`; log in `decisions/sde/library-display.md` |
-| M2 Static scene | T2.1–T2.8 | **Built** — branch `feature/m2-scene`, 12 screenshot scenarios; awaiting user checkpoint |
-| M3 Interaction | T3.1–T3.6 | **Built** 2026-12-05 — PR #3 (`feature/m3-interaction` → `dev`), 27 screenshot scenarios; awaiting user checkpoint |
-| M4 Manager | T4.1–T4.7 | Not started |
-| M5 Desktop | T5.1–T5.6 | Not started |
-| M6 Verify + package | T6.1–T6.4 | Not started |
+| M1 Core | T1.1–T1.10 | **Merged** — PR #1, 390 tests green; log in `decisions/sde/library-display.md` |
+| M2 Static scene | T2.1–T2.8 | **Merged** — PR #2, incl. checkpoint changes T2.9–T2.12 |
+| M3 Interaction | T3.1–T3.6 | **Merged** — PR #3, incl. user feedback (far trips rush past full-size bookcases) |
+| M4 Manager | T4.1–T4.7 | **Merged** — PR #4/#5; awaiting user checkpoint |
+| M5 Desktop | T5.1–T5.6 | **Merged** — PR #6, v0.5.0 (export + Inno Setup installer); awaiting user checkpoint |
+| M6 Verify + package | T6.1–T6.4 | **In progress** — T6.2 done (PR1: image header check, cover name guard, spike removal); T6.3 export/installer built, install test = user checklist; T6.1 QA (PR2) next; T6.4 after checkpoints |

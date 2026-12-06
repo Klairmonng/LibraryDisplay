@@ -1,6 +1,22 @@
 # History
 (newest first)
 
+## 2026-12-06: Next step = M6; T6.2 security review and fixes, spike harness removed
+- Did: council with Antigravity on "what's next" → M6 in two PRs (PR1 security + cleanup, PR2 QA); plan `.council/PLAN-m6-security-cleanup.md` (`.council/` now git-ignored).
+- Did: Core `Editing/ImageHeader.cs` (PNG IHDR, JPEG SOFn walk, WebP VP8/VP8L/VP8X) + `CoverRules.CheckHeader`/`DamagedMessage`; `ImageImport.Decode` checks before decoding; 7 image fixtures written by Godot's encoders in `Core.Tests/Fixtures/Images/`.
+- Did: `AppPaths.CoverPath` (plain names only) used by `LibraryEditor` and `CoverTextureCache`.
+- Did: removed `SpikeRunner`, `spike.tscn`, `AppMode.Spike`, `MouseForwarder.CapturedCount`; `tools/spike/*.ps1` kept.
+- Did: security report `.10x/decisions/security/library-display.md` (reviewed by Antigravity); user's future visual-quality notes in todo.md. 663 tests.
+- Decided: no SSRF private-IP blocking for pasted cover addresses (no server; LAN covers legit). Watchdog AV risk accepted until reported.
+- Decided: installer install/reboot/lock tests go on the user's checklist (outside the project folder).
+- Learned: image size was only checked after a full Godot decode; thumbnails never; a 10 MB file can declare gigabytes of pixels.
+- Learned: `tools/screenshots.ps1` manager scenarios hit live Open Library: a cheap end-to-end check of thumbnail decoding.
+
+## 2026-12-05: M5 desktop integration and installer (PR #6, v0.5.0)
+- Did: Core `PauseRules`, `WallpaperFit`, `StartupRegistration`, `AppArguments.ManagerArguments` (613 tests); Godot `TrayMenu`, `PauseController`, `BackdropController` see-through (window alpha / drawn Windows wallpaper), start-with-Windows sync. Commits 05117ad, 7ad12f6.
+- Did: `game/export_presets.cfg`, `tools/package.ps1 [-Install|-Installer]`, `tools/make-icon.ps1`, `installer/LibraryDisplay.iss` (per-user Inno Setup). Commits 4fcf156, 2522762; release v0.5.0.
+- Not verified hands-on then: lock-screen pause, reboot with Start with Windows, installed shortcuts.
+
 ## 2026-12-05: Docs, wallpaper mode, global hotkey, restore watchdog
 - Did: README + `docs/{setup,google-books-key,commands}.md`. Commit 6c42457.
 - Did: wallpaper mode in the Display: Core `Infrastructure/DisplayPlacement.cs` (`--windowed` > `--wallpaper` > Settings mode), `Desktop/WallpaperSession.cs` (embed, mouse replay, Ctrl+C), `Desktop/Native/PhysicalPixels.cs`, `Bootstrap.PlaceAsync`; `tools/restore-wallpaper.ps1`. Commits 17fd27e, f011c86.

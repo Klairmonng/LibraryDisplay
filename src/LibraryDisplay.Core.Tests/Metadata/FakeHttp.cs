@@ -46,6 +46,9 @@ internal static class Fixtures
     public static string Read(string relativePath) =>
         File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", relativePath));
 
+    public static byte[] ReadBytes(string relativePath) =>
+        File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", relativePath));
+
     public static ProviderHttp Http(FakeHandler handler) =>
         new(ProviderHttp.CreateDefaultClient(handler), new RateGate(TimeSpan.Zero));
 }
