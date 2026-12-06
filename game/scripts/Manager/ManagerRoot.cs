@@ -117,7 +117,11 @@ public partial class ManagerRoot : Control
         }
     }
 
-    public override void _ExitTree() => Context?.Dispose();
+    public override void _ExitTree()
+    {
+        FreeDetachedPages();
+        Context?.Dispose();
+    }
 
     public override void _UnhandledInput(InputEvent @event)
     {
@@ -216,6 +220,24 @@ public partial class ManagerRoot : Control
         if (page != _search)
         {
             page.QueueFree();
+        }
+    }
+
+    /// <summary>
+    /// Pages under the top of the stack, and the search page kept across sections, are out of the tree, so it does not
+    /// free them; Godot reports them as leaked at exit otherwise.
+    /// </summary>
+    private void FreeDetachedPages()
+    {
+        var pages = new HashSet<ManagerPage>(_stack);
+        if (_search is not null)
+        {
+            pages.Add(_search);
+        }
+
+        foreach (var page in pages.Where(page => page.GetParent() is null))
+        {
+            page.Free();
         }
     }
 

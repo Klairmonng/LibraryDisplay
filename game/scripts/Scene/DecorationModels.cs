@@ -453,9 +453,9 @@ public sealed class DecorationModels(SceneMaterials shared)
             return _globe;
         }
 
-        var noise = new FastNoiseLite { Seed = 5, Frequency = 1.4f, FractalOctaves = 4, NoiseType = FastNoiseLite.NoiseTypeEnum.Simplex };
+        using var noise = new FastNoiseLite { Seed = 5, Frequency = 1.4f, FractalOctaves = 4, NoiseType = FastNoiseLite.NoiseTypeEnum.Simplex };
         const int width = 256, height = 128;
-        var image = Image.CreateEmpty(width, height, false, Image.Format.Rgb8);
+        using var image = Image.CreateEmpty(width, height, false, Image.Format.Rgb8);
         var sea = new Color("#4F7F95");
         var deep = new Color("#3C6478");
         var sand = new Color("#C9B27C");
@@ -502,7 +502,7 @@ public sealed class DecorationModels(SceneMaterials shared)
         };
         var (skyTop, skyLow, sun, hillFar, hillNear) = palettes[variant % palettes.Length];
         const int width = 64, height = 90;
-        var image = Image.CreateEmpty(width, height, false, Image.Format.Rgb8);
+        using var image = Image.CreateEmpty(width, height, false, Image.Format.Rgb8);
         var top = new Color(skyTop);
         var low = new Color(skyLow);
         for (var y = 0; y < height; y++)
@@ -546,6 +546,7 @@ public sealed class DecorationModels(SceneMaterials shared)
         /// <summary>Uniform scale applied to everything added (brick figures are built at stud scale, shown larger).</summary>
         public float Scale { get; set; } = 1f;
 
+        /// <summary>Appends a copy of <paramref name="mesh"/> and frees it: callers pass throwaway primitives.</summary>
         public void Add(Mesh mesh, Material material, Transform3D transform)
         {
             if (!Mathf.IsEqualApprox(Scale, 1f))
@@ -562,6 +563,7 @@ public sealed class DecorationModels(SceneMaterials shared)
             }
 
             tool.AppendFrom(mesh, 0, transform);
+            mesh.Dispose();
         }
 
         public ArrayMesh Build()
@@ -569,9 +571,12 @@ public sealed class DecorationModels(SceneMaterials shared)
             var mesh = new ArrayMesh();
             foreach (var material in _order)
             {
-                _tools[material].Commit(mesh);
+                using var tool = _tools[material];
+                tool.Commit(mesh);
                 mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, material);
             }
+
+            _tools.Clear();
 
             return mesh;
         }

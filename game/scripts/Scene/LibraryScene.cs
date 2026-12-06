@@ -207,6 +207,7 @@ public partial class LibraryScene : Node3D, IBookShelfHost
         _log.LogInformation(
             "Scene built in {Ms} ms: {Books} books, {Units} units, {Decorations} decorations ({Models} models), {BookModels} book meshes, spines baked {Baked} / cached {Cached}",
             started.ElapsedMilliseconds, _books.Count, _carousel.Count, DecorationCount, _decorations.CachedModels, _meshes.CachedModels, _spines.Baked, _spines.CacheHits);
+        MemoryReport.Log(_log);
     }
 
     // ── Input ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -1215,8 +1216,9 @@ public partial class LibraryScene : Node3D, IBookShelfHost
     }
 
     /// <summary>
-    /// The last book on each shelf shows its front cover to the open shelf space; give those books in the
-    /// centred unit and its neighbours their cover texture (others keep the plain cloth cover until pulled out, M3).
+    /// On a shelf with open space to the right of its books, the last book shows its front cover to it (right-aligned
+    /// and full shelves show none); give those books in the centred unit and its neighbours their cover texture
+    /// (others keep the plain cloth cover until pulled out, M3).
     /// </summary>
     private async Task RefreshCoversAsync(int unit)
     {
@@ -1229,9 +1231,11 @@ public partial class LibraryScene : Node3D, IBookShelfHost
         }
 
         var wanted = _books
-            .Where(b => b.FrontHinge is not null && !b.HasCoverTexture && Math.Abs(b.UnitIndex - unit) <= 1)
+            .Where(b => Math.Abs(b.UnitIndex - unit) <= 1)
             .GroupBy(b => (b.UnitIndex, b.Placement.Shelf))
-            .Select(g => g.MaxBy(b => b.Placement.XMm)!)
+            .Select(ExposedFrontCover)
+            .OfType<BookNode>()
+            .Where(b => b.FrontHinge is not null && !b.HasCoverTexture)
             .ToList();
         if (wanted.Count == 0)
         {
@@ -1249,4 +1253,8 @@ public partial class LibraryScene : Node3D, IBookShelfHost
             wanted[i].SetCoverTexture(textures[i], _materials);
         }
     }
+
+    /// <summary>The book on one shelf whose front cover faces open space, or null when none does.</summary>
+    private BookNode? ExposedFrontCover(IEnumerable<BookNode> shelf) =>
+        ShelfLayout.FrontCoverFacingOpenSpace(shelf.Select(b => b.Placement), _spec) is { } exposed ? _nodesById[exposed.BookId] : null;
 }

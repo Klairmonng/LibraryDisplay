@@ -26,7 +26,7 @@ public sealed class PageRenderer(CanvasBaker baker, FontLibrary fonts, Texture2D
         var canvas = new PageCanvas();
         canvas.Setup(page, size, style, fonts, paperNoise);
         var images = await baker.RenderAsync([(size, canvas)]);
-        var image = images[0];
+        using var image = images[0];
         image.Convert(Image.Format.Rgb8);
         image.GenerateMipmaps();
         return ImageTexture.CreateFromImage(image);

@@ -27,7 +27,7 @@ public partial class BackdropController : Node
         uniform vec4 tint : source_color = vec4(0.06, 0.1, 0.24, 1.0);
         uniform float opacity = 0.6;
         uniform bool has_image = false;
-        uniform sampler2D image : source_color, filter_linear_mipmap, repeat_disable;
+        uniform sampler2D image : source_color, filter_linear, repeat_disable;
         uniform vec4 placement = vec4(0.0, 0.0, 1.0, 1.0);
         uniform vec4 fill : source_color = vec4(0.0, 0.0, 0.0, 1.0);
         uniform float vignette = 0.0;
@@ -134,6 +134,8 @@ public partial class BackdropController : Node
         }
     }
 
+    public override void _ExitTree() => ForgetWallpaper();
+
     public override void _Process(double delta)
     {
         if (_quad is null || !_quad.Visible)
@@ -166,7 +168,7 @@ public partial class BackdropController : Node
         _environment.Environment.BackgroundMode = Godot.Environment.BGMode.Color;
         _quad.Visible = false;
         _vignette2D.Visible = true;
-        _wallpaper = null;
+        ForgetWallpaper();
     }
 
     private void ShowTransparentWindow()
@@ -177,7 +179,7 @@ public partial class BackdropController : Node
         _material.SetShaderParameter("vignette", 0.6f);
         _quad.Visible = true;
         _vignette2D.Visible = false;
-        _wallpaper = null;
+        ForgetWallpaper();
     }
 
     private bool ShowWallpaper(float opacity)
@@ -210,6 +212,7 @@ public partial class BackdropController : Node
         {
             _log.LogInformation("See-through: wallpaper {Path} ({Mode})", loaded.Path, loaded.Mode);
             _material.SetShaderParameter("image", loaded.Texture);
+            _wallpaper?.Texture.Dispose();
         }
 
         _wallpaper = loaded;
@@ -225,6 +228,14 @@ public partial class BackdropController : Node
         _quad.Visible = true;
         _vignette2D.Visible = true;
         return true;
+    }
+
+    /// <summary>Releases the wallpaper texture (video memory) once the background no longer draws it.</summary>
+    private void ForgetWallpaper()
+    {
+        _material.SetShaderParameter("image", default(Variant));
+        _wallpaper?.Texture.Dispose();
+        _wallpaper = null;
     }
 
     private void SetWindowTransparent(bool transparent)

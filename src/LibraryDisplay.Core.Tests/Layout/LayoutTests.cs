@@ -153,6 +153,94 @@ public sealed class ShelfLayoutTests
         Assert.Equal(2, sections[0].UnitCount);
     }
 
+    [Fact]
+    public void FrontCoverFacingOpenSpace_LeftAlignedShelf_ReturnsRightmostBook()
+    {
+        var spec = BookcaseUnitSpec.Default;
+        var books = new[]
+        {
+            new BookPlacement(1, 0, 0, 0, new BookSize(200, 130, 20), 1),
+            new BookPlacement(2, 0, 0, 21.5, new BookSize(200, 130, 20), 1),
+        };
+
+        var exposed = ShelfLayout.FrontCoverFacingOpenSpace(books, spec);
+
+        Assert.Equal(2, exposed?.BookId);
+    }
+
+    [Fact]
+    public void FrontCoverFacingOpenSpace_RightAlignedShelf_ReturnsNull()
+    {
+        var spec = BookcaseUnitSpec.Default;
+        var books = new[]
+        {
+            new BookPlacement(1, 0, 1, spec.InnerWidthMm - 41.5, new BookSize(200, 130, 20), 1),
+            new BookPlacement(2, 0, 1, spec.InnerWidthMm - 20, new BookSize(200, 130, 20), 1),
+        };
+
+        Assert.Null(ShelfLayout.FrontCoverFacingOpenSpace(books, spec));
+    }
+
+    [Fact]
+    public void FrontCoverFacingOpenSpace_FullShelf_ReturnsNull()
+    {
+        var spec = BookcaseUnitSpec.Default;
+        var books = new[]
+        {
+            new BookPlacement(1, 0, 0, spec.InnerWidthMm - 25, new BookSize(200, 130, 20), 1), // 5 mm left < 10 mm
+        };
+
+        Assert.Null(ShelfLayout.FrontCoverFacingOpenSpace(books, spec));
+    }
+
+    [Fact]
+    public void FrontCoverFacingOpenSpace_ExactThresholdGap_ReturnsRightmostBook()
+    {
+        var spec = BookcaseUnitSpec.Default;
+        var books = new[]
+        {
+            new BookPlacement(1, 0, 0, spec.InnerWidthMm - 20 - ShelfLayout.ExposedCoverGapMm, new BookSize(200, 130, 20), 1),
+        };
+
+        Assert.Equal(1, ShelfLayout.FrontCoverFacingOpenSpace(books, spec)?.BookId);
+    }
+
+    [Fact]
+    public void FrontCoverFacingOpenSpace_EmptyShelf_ReturnsNull()
+    {
+        Assert.Null(ShelfLayout.FrontCoverFacingOpenSpace([], BookcaseUnitSpec.Default));
+    }
+
+    [Fact]
+    public void FrontCoverFacingOpenSpace_SpreadLayout_ExposedOnEvenShelvesOnly()
+    {
+        var spec = BookcaseUnitSpec.Default;
+        var placements = ShelfLayout.Spread(Books(25, 25, 25, 25, 25, 25), spec);
+
+        foreach (var group in placements.GroupBy(p => p.Shelf))
+        {
+            var exposed = ShelfLayout.FrontCoverFacingOpenSpace(group, spec);
+            if (group.Key % 2 == 0)
+            {
+                Assert.Equal(group.MaxBy(p => p.XMm)!.BookId, exposed?.BookId);
+            }
+            else
+            {
+                Assert.Null(exposed);
+            }
+        }
+    }
+
+    [Fact]
+    public void FrontCoverFacingOpenSpace_ScaledTallBook_UsesShelfThickness()
+    {
+        var spec = BookcaseUnitSpec.Default;
+        // 40 mm raw thickness scaled to 0.75 = 30 mm on shelf → 15 mm open to the right (>= 10 mm), whereas raw would leave 5 mm.
+        var book = new BookPlacement(1, 0, 0, spec.InnerWidthMm - 45, new BookSize(400, 250, 40), 0.75);
+
+        Assert.Equal(1, ShelfLayout.FrontCoverFacingOpenSpace([book], spec)?.BookId);
+    }
+
     internal static Book Book(long id, long genreId, string color) => new()
     {
         Id = id,

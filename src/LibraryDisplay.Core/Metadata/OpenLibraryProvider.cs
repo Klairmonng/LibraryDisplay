@@ -9,6 +9,7 @@ public sealed class OpenLibraryProvider(ProviderHttp http) : IMetadataProvider
 {
     public const int SearchLimit = 20;
     public const int EditionLimit = 200;
+    private const int MaxAuthorLookups = 5;
     private const string Base = "https://openlibrary.org";
     private const string CoverBase = "https://covers.openlibrary.org/b/id/";
     private const string SearchFields = "key,title,subtitle,author_name,first_publish_year,language,cover_i,edition_count,isbn";
@@ -89,9 +90,21 @@ public sealed class OpenLibraryProvider(ProviderHttp http) : IMetadataProvider
         }
 
         // Open Library sometimes imports a stranger's record for an unknown ISBN: trust it only if the ISBN matches.
-        return edition.Isbn13 == isbn.Isbn13 || (isbn.Isbn10 is not null && edition.Isbn10 == isbn.Isbn10)
-            ? LookupResult<EditionInfo>.Ok(edition)
-            : LookupResult<EditionInfo>.Fail(LookupStatus.NotFound);
+        if (edition.Isbn13 != isbn.Isbn13 && (isbn.Isbn10 is null || edition.Isbn10 != isbn.Isbn10))
+        {
+            return LookupResult<EditionInfo>.Fail(LookupStatus.NotFound);
+        }
+
+        if (edition.Authors.Count == 0)
+        {
+            var authors = await ResolveAuthorsAsync(document.RootElement, edition.WorkRef, cancellationToken).ConfigureAwait(false);
+            if (authors.Count > 0)
+            {
+                edition = edition with { Authors = authors };
+            }
+        }
+
+        return LookupResult<EditionInfo>.Ok(edition);
     }
 
     internal static IReadOnlyList<WorkSummary> ParseSearch(JsonElement root)
@@ -201,17 +214,81 @@ public sealed class OpenLibraryProvider(ProviderHttp http) : IMetadataProvider
 
     private static string? ToIso(string code) => Languages.TryGetValue(code, out var iso) ? iso : null;
 
+    private async Task<IReadOnlyList<string>> ResolveAuthorsAsync(JsonElement editionRoot, string? workRef, CancellationToken cancellationToken)
+    {
+        var keys = ExtractAuthorKeys(editionRoot);
+        if (keys.Count == 0 && workRef is not null && TryParseKey(workRef, 'W', out var workKey))
+        {
+            var workUrl = new Uri($"{Base}/works/{workKey}.json");
+            var workResult = await http.GetJsonAsync(workUrl, workUrl.AbsoluteUri, cancellationToken).ConfigureAwait(false);
+            if (workResult.IsOk)
+            {
+                using var workDoc = workResult.Value!;
+                keys = ExtractAuthorKeys(workDoc.RootElement);
+            }
+        }
+
+        if (keys.Count == 0)
+        {
+            return [];
+        }
+
+        var names = new List<string>(keys.Count);
+        foreach (var key in keys)
+        {
+            var authorUrl = new Uri($"{Base}/authors/{key}.json");
+            var authorResult = await http.GetJsonAsync(authorUrl, authorUrl.AbsoluteUri, cancellationToken).ConfigureAwait(false);
+            if (!authorResult.IsOk)
+            {
+                continue;
+            }
+
+            using var authorDoc = authorResult.Value!;
+            var name = Json.Str(authorDoc.RootElement, "name") ?? Json.Str(authorDoc.RootElement, "personal_name");
+            if (name is not null && !names.Contains(name, StringComparer.Ordinal))
+            {
+                names.Add(name);
+            }
+        }
+
+        return names;
+    }
+
+    private static List<string> ExtractAuthorKeys(JsonElement root)
+    {
+        var keys = new List<string>();
+        foreach (var entry in Json.Array(root, "authors"))
+        {
+            var raw = Json.Str(entry, "key") ?? Json.Str(Json.Obj(entry, "author"), "key");
+            if (raw is not null && TryParseKey(raw, 'A', out var key) && !keys.Contains(key, StringComparer.Ordinal))
+            {
+                keys.Add(key);
+                if (keys.Count == MaxAuthorLookups)
+                {
+                    break;
+                }
+            }
+        }
+
+        return keys;
+    }
+
     private static string StripPrefix(string key) => key[(key.LastIndexOf('/') + 1)..];
 
     private static string WorkKey(string workRef)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(workRef);
-        var key = StripPrefix(workRef.Trim());
-        if (key.Length < 4 || !key.StartsWith("OL", StringComparison.Ordinal) || !key.EndsWith('W') || key.AsSpan(2, key.Length - 3).ContainsAnyExceptInRange('0', '9'))
-        {
-            throw new ArgumentException($"Not an Open Library work key: '{workRef}'", nameof(workRef));
-        }
+        return TryParseKey(workRef, 'W', out var key)
+            ? key
+            : throw new ArgumentException($"Not an Open Library work key: '{workRef}'", nameof(workRef));
+    }
 
-        return key;
+    private static bool TryParseKey(string raw, char suffix, out string key)
+    {
+        key = StripPrefix(raw.Trim());
+        return key.Length >= 4
+            && key.StartsWith("OL", StringComparison.Ordinal)
+            && key.EndsWith(suffix)
+            && !key.AsSpan(2, key.Length - 3).ContainsAnyExceptInRange('0', '9');
     }
 }

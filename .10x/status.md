@@ -1,7 +1,7 @@
 # Project Status — libraryDisplay
 
 **Feature:** `library-display` (v1)
-**Current phase:** Phase 5 — Verification: M0–M5 merged; M6: T6.2 security merged (PR #7), `dev` → `main` (#8); T6.1 QA pass done 2026-12-06 (uncommitted, PR2); T6.4 after the user's checklist
+**Current phase:** Phase 5 — Verification: M0–M5 merged; M6: T6.2 security merged (PR #7), `dev` → `main` (#8); T6.1 QA pass merged (#9); follow-up fixed D3 memory and D5–D7 (PR #11); T6.4 after the user's checklist
 **Last updated:** 2026-12-06
 
 ## Phase tracker
@@ -46,4 +46,4 @@
 | M3 Interaction | T3.1–T3.6 | **Merged** — PR #3, incl. user feedback (far trips rush past full-size bookcases) |
 | M4 Manager | T4.1–T4.7 | **Merged** — PR #4/#5; user checkpoint passed 2026-12-06 |
 | M5 Desktop | T5.1–T5.6 | **Merged** — PR #6, v0.5.0 (export + Inno Setup installer); user checkpoint passed 2026-12-06 (Start with Windows + lock pause not yet tried → checklist); feedback: tray needs its own Manager/Settings item |
-| M6 Verify + package | T6.1–T6.4 | **In progress** — T6.2 merged (#7); T6.3 export/installer built, install test = user checklist; T6.1 QA done (report, 2 fixes, Manager size setting; memory 347–376 MB over budget); T6.4 after checkpoints |
+| M6 Verify + package | T6.1–T6.4 | **In progress** — T6.2 merged (#7); T6.3 export/installer built, install test = user checklist; T6.1 QA merged (#9); follow-up: D3 memory now 260–287 MB (budget 300), D5–D7 fixed, Manager exit leaks gone (PR #11); T6.4 after the checklist |

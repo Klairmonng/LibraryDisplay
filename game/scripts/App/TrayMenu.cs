@@ -137,7 +137,7 @@ public partial class TrayMenu : Node
     private static ImageTexture BuildIcon()
     {
         const int size = 32;
-        var image = Image.CreateEmpty(size, size, false, Image.Format.Rgba8);
+        using var image = Image.CreateEmpty(size, size, false, Image.Format.Rgba8);
         image.Fill(Colors.Transparent);
         (int X, int W, int Top, Color Color)[] spines =
         [

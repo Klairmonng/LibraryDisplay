@@ -2,6 +2,7 @@
 using Godot;
 using LibraryDisplay.Core.Domain;
 using LibraryDisplay.Core.Interaction;
+using LibraryDisplay.Core.Search;
 using LibraryDisplay.Core.Storage;
 using LibraryDisplay.Game.App;
 using LibraryDisplay.Game.Scene;
@@ -231,7 +232,7 @@ public partial class ScreenshotRunner : Node
                 scene.SearchBox.PickForTest(0);
                 if (name == "travel")
                 {
-                    await Wait(0.15);
+                    await Wait(TravelPlanner.RushSeconds / 2); // mid-rush, with the bookcases streaming past
                     log.LogInformation("TRAVEL {Kind} from unit {From}: travelling={Travelling}", scene.Travel.Kind, from, scene.Travel.Travelling);
                 }
                 else

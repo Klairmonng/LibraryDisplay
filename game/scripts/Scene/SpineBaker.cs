@@ -54,7 +54,7 @@ public sealed class SpineBaker(CanvasBaker canvas, FontLibrary fonts, Texture2D 
         for (var i = 0; i < misses.Count; i++)
         {
             var (node, path, _) = misses[i];
-            var image = images[i];
+            using var image = images[i];
             image.Convert(Image.Format.Rgb8);
             DeleteStale(node.Book.Id, path);
             var error = image.SavePng(path);
@@ -113,7 +113,7 @@ public sealed class SpineBaker(CanvasBaker canvas, FontLibrary fonts, Texture2D 
 
     private ImageTexture? TryLoad(string path)
     {
-        var image = Image.LoadFromFile(path);
+        using var image = Image.LoadFromFile(path);
         if (image is null || image.IsEmpty())
         {
             log.LogWarning("Cached spine {File} unreadable; baking again", Path.GetFileName(path));

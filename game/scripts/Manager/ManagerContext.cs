@@ -105,6 +105,7 @@ public sealed class ManagerContext : IDisposable
 
     public void Dispose()
     {
+        Thumbnails.Dispose();
         _openLibraryHttp?.Dispose();
         _googleHttp?.Dispose();
     }

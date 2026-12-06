@@ -76,6 +76,9 @@ public static class ShelfLayout
     /// <summary>A shelf run narrower than this share of the shelf is aligned alternately left/right.</summary>
     public const double AlignThreshold = 0.8;
 
+    /// <summary>Minimum open shelf space (mm) to the right of a book's front cover (+X face) for the cover to show.</summary>
+    public const double ExposedCoverGapMm = 10;
+
     /// <summary>
     /// Packs <paramref name="books"/> in the given order: left → right, top shelf first, gap between books; a book
     /// that does not fit starts the next shelf; a full unit starts the next unit. Books taller than the clear height
@@ -252,6 +255,35 @@ public static class ShelfLayout
         }
 
         return sections;
+    }
+
+    /// <summary>
+    /// On one shelf, the book whose front cover (+X face) faces open space, or null when no front cover is exposed
+    /// (empty shelf, right-aligned shelf pressed against the right panel, or a full shelf). Pass every book standing
+    /// on the shelf so a format without a front cover at the open end does not expose the neighbour behind it.
+    /// </summary>
+    public static BookPlacement? FrontCoverFacingOpenSpace(IEnumerable<BookPlacement> shelfBooks, BookcaseUnitSpec spec)
+    {
+        ArgumentNullException.ThrowIfNull(shelfBooks);
+        ArgumentNullException.ThrowIfNull(spec);
+        BookPlacement? rightmost = null;
+        var rightEdge = double.NegativeInfinity;
+        foreach (var placement in shelfBooks)
+        {
+            var edge = placement.XMm + placement.ShelfThicknessMm;
+            if (edge > rightEdge)
+            {
+                rightEdge = edge;
+                rightmost = placement;
+            }
+        }
+
+        if (rightmost is null)
+        {
+            return null;
+        }
+
+        return spec.InnerWidthMm - rightEdge >= ExposedCoverGapMm - 1e-9 ? rightmost : null;
     }
 
     /// <summary>Shelves that are not nearly full get their books aligned left on even shelves, right on odd ones.</summary>

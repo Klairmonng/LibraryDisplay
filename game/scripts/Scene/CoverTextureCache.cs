@@ -55,7 +55,7 @@ public sealed class CoverTextureCache(CanvasBaker canvas, FontLibrary fonts, Tex
             var images = await canvas.RenderAsync(jobs);
             for (var j = 0; j < toGenerate.Count; j++)
             {
-                var image = images[j];
+                using var image = images[j];
                 image.Convert(Image.Format.Rgb8);
                 image.GenerateMipmaps();
                 result[toGenerate[j]] = Remember(books[toGenerate[j]].Id, ImageTexture.CreateFromImage(image));
@@ -84,7 +84,7 @@ public sealed class CoverTextureCache(CanvasBaker canvas, FontLibrary fonts, Tex
             return null;
         }
 
-        var image = Image.LoadFromFile(path);
+        using var image = Image.LoadFromFile(path);
         if (image is null || image.IsEmpty())
         {
             log.LogWarning("Cover file for book {Id} is unreadable; using a generated cover", book.Id);

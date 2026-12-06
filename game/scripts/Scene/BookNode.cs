@@ -19,6 +19,8 @@ public partial class BookNode : Node3D
     private StandardMaterial3D _cloth = null!;
     private StandardMaterial3D _cover = null!;
     private Material? _screenPage;
+    private Material? _pageMaterial;
+    private Texture2D? _pageTexture;
     private MeshInstance3D _body = null!;
     private MeshInstance3D? _front;
     private MeshInstance3D? _page;
@@ -146,12 +148,15 @@ public partial class BookNode : Node3D
 
     /// <summary>
     /// Shows the summary page (spec §3.6 Open): on the first page under the front cover, on the e-reader's screen,
-    /// or on the inside of the audiobook case's lid.
+    /// or on the inside of the audiobook case's lid. The book owns <paramref name="texture"/> from here and frees it
+    /// when the page is hidden.
     /// </summary>
     public void ShowPage(Texture2D texture)
     {
         HidePage();
         var material = SceneMaterials.Page(texture);
+        _pageTexture = texture;
+        _pageMaterial = material;
         if (Book.Format == BookFormat.Ebook)
         {
             _screenPage = material;
@@ -169,13 +174,24 @@ public partial class BookNode : Node3D
 
     public void HidePage()
     {
-        _page?.QueueFree();
-        _page = null;
+        if (_page is not null)
+        {
+            _page.Mesh.Dispose();
+            _page.QueueFree();
+            _page = null;
+        }
+
         if (_screenPage is not null)
         {
             _screenPage = null;
             ApplyMaterials(_shared);
         }
+
+        // Freed now rather than whenever the .NET GC runs: each page is a texture of a few MB.
+        _pageMaterial?.Dispose();
+        _pageMaterial = null;
+        _pageTexture?.Dispose();
+        _pageTexture = null;
     }
 
     /// <summary>Where the page goes, in the frame of the node it hangs on (book or lid hinge).</summary>

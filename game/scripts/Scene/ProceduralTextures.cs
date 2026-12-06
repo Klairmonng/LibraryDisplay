@@ -8,7 +8,7 @@ public static class ProceduralTextures
     /// <summary>Greyscale wood grain (≈ 0.7–1.0, gentle), grain along u. Tiles horizontally and vertically.</summary>
     public static ImageTexture WoodGrain(int width = 512, int height = 256)
     {
-        var image = Image.CreateEmpty(width, height, false, Image.Format.Rgb8);
+        using var image = Image.CreateEmpty(width, height, false, Image.Format.Rgb8);
         for (var y = 0; y < height; y++)
         {
             var v = (float)y / height;
@@ -35,7 +35,7 @@ public static class ProceduralTextures
     /// <summary>Fine near-white noise (≈ 0.88–1.0): cloth/paper tooth when multiplied with a colour.</summary>
     public static ImageTexture ClothNoise(int size = 128)
     {
-        var image = Image.CreateEmpty(size, size, false, Image.Format.Rgb8);
+        using var image = Image.CreateEmpty(size, size, false, Image.Format.Rgb8);
         for (var y = 0; y < size; y++)
         {
             for (var x = 0; x < size; x++)
@@ -56,7 +56,7 @@ public static class ProceduralTextures
     /// <summary>Soft rectangular shadow: alpha 1 in the middle fading to 0 at the edges (contact shadow under furniture).</summary>
     public static ImageTexture SoftShadow(int width = 128, int height = 64, float fade = 0.32f)
     {
-        var image = Image.CreateEmpty(width, height, false, Image.Format.La8);
+        using var image = Image.CreateEmpty(width, height, false, Image.Format.La8);
         for (var y = 0; y < height; y++)
         {
             for (var x = 0; x < width; x++)

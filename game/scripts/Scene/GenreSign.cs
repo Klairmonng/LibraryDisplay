@@ -11,7 +11,8 @@ public partial class GenreSign : Node3D
     private const float PlaqueDepth = 0.018f;
     private const float FrameBorder = 0.008f;
     private const float FeetHeight = 0.028f;
-    private const int MaxFontSize = 112;
+    private const int FontSize = 112;
+    private const float MinFitScale = 40f / FontSize;
     private const float PixelSize = 0.00042f;
 
     private MeshInstance3D _frame = null!;
@@ -56,14 +57,13 @@ public partial class GenreSign : Node3D
             });
         }
 
-        var fontSize = FitFontSize(font, genre.Name);
         var label = new Label3D
         {
             Name = "Label",
             Text = genre.Name,
             Font = font,
-            FontSize = fontSize,
-            PixelSize = PixelSize,
+            FontSize = FontSize,
+            PixelSize = PixelSize * FitScale(font, genre.Name),
             Modulate = new Color("#3A2718"),
             OutlineSize = 0,
             Shaded = true,
@@ -94,11 +94,14 @@ public partial class GenreSign : Node3D
         tween.TweenCallback(Callable.From(hull.QueueFree));
     }
 
-    /// <summary>Largest font size whose text fits 88 % of the plaque width (genre names can be long or Cyrillic).</summary>
-    private static int FitFontSize(Font font, string text)
+    /// <summary>
+    /// Shrink factor so the text fits 88 % of the plaque width (genre names can be long or Cyrillic). Long names are
+    /// scaled down instead of drawn at a smaller font size: every font size keeps its own glyph cache in memory.
+    /// </summary>
+    private static float FitScale(Font font, string text)
     {
-        var width = font.GetStringSize(text, HorizontalAlignment.Left, -1, MaxFontSize).X * PixelSize;
+        var width = font.GetStringSize(text, HorizontalAlignment.Left, -1, FontSize).X * PixelSize;
         var available = PlaqueWidth * 0.88f;
-        return width <= available ? MaxFontSize : Math.Max(40, (int)(MaxFontSize * available / width));
+        return width <= available ? 1f : Math.Max(MinFitScale, available / width);
     }
 }
