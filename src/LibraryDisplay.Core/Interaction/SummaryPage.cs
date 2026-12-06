@@ -28,6 +28,11 @@ public sealed record SummaryPage(string Title, string? Subtitle, string Authors,
             details.Add(genreName.Trim());
         }
 
+        if (book.ReadingStatus == ReadingStatus.ToBeRead)
+        {
+            details.Add(ReadingStatus.ToBeRead.DisplayName());
+        }
+
         var summary = Clean(book.Summary);
         var hasSummary = summary.Length > 0;
         return new SummaryPage(

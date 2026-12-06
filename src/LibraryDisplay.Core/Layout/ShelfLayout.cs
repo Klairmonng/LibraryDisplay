@@ -224,6 +224,13 @@ public static class ShelfLayout
         return Align(placements, spec, alignment);
     }
 
+    /// <summary>The section genre id a book is placed into: <see cref="VirtualGenres.ToBeReadGenreId"/> for TBR books, else its real <see cref="Book.GenreId"/>.</summary>
+    public static long SectionGenreIdOf(Book book)
+    {
+        ArgumentNullException.ThrowIfNull(book);
+        return book.ReadingStatus == ReadingStatus.ToBeRead ? VirtualGenres.ToBeReadGenreId : book.GenreId;
+    }
+
     /// <summary>
     /// The whole library: genres in their order, empty genres hidden. Rainbow genres are colour-sorted (ties by id)
     /// and spread; manual genres follow <paramref name="slots"/>. Decorations fill free space when requested.
@@ -253,36 +260,61 @@ public static class ShelfLayout
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(options);
         slots ??= new Dictionary<long, ShelfSlot>();
-        var byGenre = books.GroupBy(b => b.GenreId).ToDictionary(g => g.Key, g => g.OrderBy(b => b.Id).ToList());
+        var bookList = books.ToList();
+        var genreList = genres.ToList();
+        var ownedByGenre = bookList
+            .Where(b => b.ReadingStatus == ReadingStatus.Owned)
+            .GroupBy(b => b.GenreId)
+            .ToDictionary(g => g.Key, g => g.OrderBy(b => b.Id).ToList());
         var sections = new List<GenreSection>();
-        foreach (var genre in genres.OrderBy(g => g.SortOrder).ThenBy(g => g.Id))
+        foreach (var genre in genreList.Where(g => g.Id != VirtualGenres.ToBeReadGenreId).OrderBy(g => g.SortOrder).ThenBy(g => g.Id))
         {
-            if (!byGenre.TryGetValue(genre.Id, out var genreBooks) || genreBooks.Count == 0)
+            if (!ownedByGenre.TryGetValue(genre.Id, out var genreBooks) || genreBooks.Count == 0)
             {
                 continue;
             }
 
-            var ordered = OrderBooks(genreBooks, options.SortOrder, options.SortDirection)
-                .Select(b => (b.Id, BookGeometry.SizeOf(b)));
-            var placements = PackGenre(genre, ordered, slots, spec, options);
-            var unitCount = placements.Max(p => p.UnitIndex) + 1;
-            var resolvedStyle = BookcaseStyles.Resolve(genre, options.GlobalBookcaseStyle);
-            var section = new GenreSection(genre, unitCount, placements)
-            {
-                ResolvedStyle = resolvedStyle,
-            };
-            if (options.ShowDecorations && options.DecorationCategories != DecorationCategories.None)
-            {
-                section = section with
-                {
-                    Decorations = DecorationPlanner.Plan(genre.Id, unitCount, placements, spec, options.DecorationCategories, resolvedStyle),
-                };
-            }
+            sections.Add(BuildSection(genre, genreBooks, slots, spec, options));
+        }
 
-            sections.Add(section);
+        var tbrBooks = bookList
+            .Where(b => b.ReadingStatus == ReadingStatus.ToBeRead)
+            .OrderBy(b => b.Id)
+            .ToList();
+        if (tbrBooks.Count > 0)
+        {
+            var tbrGenre = genreList.FirstOrDefault(g => g.Id == VirtualGenres.ToBeReadGenreId) ?? VirtualGenres.ToBeRead;
+            sections.Add(BuildSection(tbrGenre, tbrBooks, slots, spec, options));
         }
 
         return sections;
+    }
+
+    private static GenreSection BuildSection(
+        Genre genre,
+        List<Book> genreBooks,
+        IReadOnlyDictionary<long, ShelfSlot> slots,
+        BookcaseUnitSpec spec,
+        ShelfLayoutOptions options)
+    {
+        var ordered = OrderBooks(genreBooks, options.SortOrder, options.SortDirection)
+            .Select(b => (b.Id, BookGeometry.SizeOf(b)));
+        var placements = PackGenre(genre, ordered, slots, spec, options);
+        var unitCount = placements.Max(p => p.UnitIndex) + 1;
+        var resolvedStyle = BookcaseStyles.Resolve(genre, options.GlobalBookcaseStyle);
+        var section = new GenreSection(genre, unitCount, placements)
+        {
+            ResolvedStyle = resolvedStyle,
+        };
+        if (options.ShowDecorations && options.DecorationCategories != DecorationCategories.None)
+        {
+            section = section with
+            {
+                Decorations = DecorationPlanner.Plan(genre.Id, unitCount, placements, spec, options.DecorationCategories, resolvedStyle),
+            };
+        }
+
+        return section;
     }
 
     /// <summary>

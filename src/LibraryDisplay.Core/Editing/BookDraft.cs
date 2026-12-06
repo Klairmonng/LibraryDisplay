@@ -34,6 +34,7 @@ public sealed record BookDraft
     public string Summary { get; init; } = string.Empty;
     public bool SummaryManual { get; init; }
     public string? DescriptionRaw { get; init; }
+    public ReadingStatus ReadingStatus { get; init; } = ReadingStatus.Owned;
 
     /// <summary>Catalogue cover to download on save (null = keep / none).</summary>
     public string? CoverUrl { get; init; }
@@ -117,6 +118,7 @@ public sealed record BookDraft
             Summary = SummaryManual ? Summary.Trim() : AutoSummaryOr(Summary),
             SummaryManual = SummaryManual,
             DescriptionRaw = BookDraftRules.Blank(DescriptionRaw),
+            ReadingStatus = ReadingStatus,
             AddedAt = existing?.AddedAt ?? now,
         };
     }
@@ -229,6 +231,7 @@ public static class BookDraftFactory
             // A stored summary that differs from what the blurb would give was written by the owner.
             SummaryManual = book.SummaryManual || (book.Summary.Length > 0 && book.Summary != SummaryShortener.Shorten(book.DescriptionRaw)),
             DescriptionRaw = book.DescriptionRaw,
+            ReadingStatus = book.ReadingStatus,
         };
     }
 

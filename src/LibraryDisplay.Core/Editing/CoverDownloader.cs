@@ -11,10 +11,16 @@ namespace LibraryDisplay.Core.Editing;
 /// http/https only, 10 MB, must be JPEG/PNG/WebP by content. Answers are cached for the Manager session.
 /// Never throws for network failures.
 /// </summary>
-public sealed partial class CoverDownloader(HttpClient client, ILogger? logger = null)
+public sealed partial class CoverDownloader(HttpClient client, ILogger? logger = null, int maxCacheEntries = CoverDownloader.DefaultMaxCacheEntries)
 {
+    public const int DefaultMaxCacheEntries = 128;
+
     private readonly ILogger _logger = logger ?? NullLogger.Instance;
+    private readonly int _maxCacheEntries = maxCacheEntries >= 0
+        ? maxCacheEntries
+        : throw new ArgumentOutOfRangeException(nameof(maxCacheEntries), maxCacheEntries, "Cache capacity cannot be negative.");
     private readonly Dictionary<string, byte[]> _cache = new(StringComparer.Ordinal);
+    private readonly Queue<string> _cacheOrder = new();
     private readonly Lock _cacheLock = new();
 
     /// <summary>The HttpClient covers should share: 10 s timeout, generic User-Agent, asks for images.</summary>
@@ -46,13 +52,35 @@ public sealed partial class CoverDownloader(HttpClient client, ILogger? logger =
         var result = await FetchAsync(url, cancellationToken).ConfigureAwait(false);
         if (result.IsOk)
         {
-            lock (_cacheLock)
-            {
-                _cache[key] = result.Value!;
-            }
+            CachePut(key, result.Value!);
         }
 
         return result;
+    }
+
+    private void CachePut(string key, byte[] bytes)
+    {
+        if (_maxCacheEntries == 0)
+        {
+            return;
+        }
+
+        lock (_cacheLock)
+        {
+            if (_cache.ContainsKey(key))
+            {
+                _cache[key] = bytes;
+                return;
+            }
+
+            while (_cache.Count >= _maxCacheEntries && _cacheOrder.Count > 0)
+            {
+                _cache.Remove(_cacheOrder.Dequeue());
+            }
+
+            _cache[key] = bytes;
+            _cacheOrder.Enqueue(key);
+        }
     }
 
     private async Task<LookupResult<byte[]>> FetchAsync(Uri url, CancellationToken cancellationToken)

@@ -81,6 +81,15 @@ public sealed class IpcCodecTests
     }
 
     [Fact]
+    public void RoundTrip_LibraryReloaded_MatchesWireFormat()
+    {
+        var line = IpcCodec.Encode(new LibraryReloadedMessage());
+
+        Assert.Equal("{\"type\":\"library-reloaded\"}\n", Encoding.UTF8.GetString(line));
+        Assert.Equal(new LibraryReloadedMessage(), IpcCodec.Decode(line.AsSpan(0, line.Length - 1)));
+    }
+
+    [Fact]
     public void Encode_SettingsChanged_MatchesSpecWireFormat()
     {
         Assert.Equal("{\"type\":\"settings-changed\"}\n", Encoding.UTF8.GetString(IpcCodec.Encode(new SettingsChangedMessage())));
@@ -89,6 +98,7 @@ public sealed class IpcCodecTests
     [Theory]
     [InlineData(ManagerSection.Add, "{\"type\":\"show-section\",\"section\":\"add\"}\n")]
     [InlineData(ManagerSection.Library, "{\"type\":\"show-section\",\"section\":\"library\"}\n")]
+    [InlineData(ManagerSection.Import, "{\"type\":\"show-section\",\"section\":\"import\"}\n")]
     [InlineData(ManagerSection.Genres, "{\"type\":\"show-section\",\"section\":\"genres\"}\n")]
     [InlineData(ManagerSection.Settings, "{\"type\":\"show-section\",\"section\":\"settings\"}\n")]
     public void RoundTrip_ShowManagerSection_MatchesWireFormat(ManagerSection section, string wire)
@@ -115,8 +125,10 @@ public sealed class IpcCodecTests
         IpcMessage[] messages =
         [
             new LibraryChangedMessage(42, LibraryChange.Added),
+            new LibraryReloadedMessage(),
             new SettingsChangedMessage(),
             new GenresChangedMessage(),
+            new ShowManagerSectionMessage(ManagerSection.Import),
             new ShowManagerSectionMessage(ManagerSection.Settings),
             new CloseManagerMessage(),
         ];

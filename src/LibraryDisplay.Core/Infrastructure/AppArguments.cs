@@ -19,6 +19,7 @@ public enum ManagerSection
 {
     Add,
     Library,
+    Import,
     Genres,
     Settings,
 }
@@ -30,6 +31,7 @@ public static class ManagerSections
     {
         ManagerSection.Add => "add",
         ManagerSection.Library => "library",
+        ManagerSection.Import => "import",
         ManagerSection.Genres => "genres",
         ManagerSection.Settings => "settings",
         _ => throw new ArgumentOutOfRangeException(nameof(section), section, null),
@@ -51,6 +53,11 @@ public static class ManagerSections
         if (trimmed.Equals("library", comparison))
         {
             return ManagerSection.Library;
+        }
+
+        if (trimmed.Equals("import", comparison))
+        {
+            return ManagerSection.Import;
         }
 
         if (trimmed.Equals("genres", comparison))

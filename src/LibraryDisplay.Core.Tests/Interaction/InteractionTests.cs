@@ -273,4 +273,17 @@ public sealed class SummaryPageTests
         Assert.True(page.Summary.Length <= SummaryPage.MaxSummaryChars);
         Assert.EndsWith("дума…", page.Summary, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void For_ToBeReadBook_AppendsToBeReadAndKeepsRealGenre()
+    {
+        var book = Make("Железният светилник", "Димитър Талев", BookFormat.Hardcover, "Роман.", 420, "bg") with
+        {
+            ReadingStatus = ReadingStatus.ToBeRead,
+        };
+
+        var page = SummaryPage.For(book, "Класика");
+
+        Assert.Equal("Hardcover · 420 pages · Класика · To Be Read", page.Details);
+    }
 }

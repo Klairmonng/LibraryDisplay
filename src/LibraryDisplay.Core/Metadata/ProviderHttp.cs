@@ -44,22 +44,27 @@ public sealed class RateGate(TimeSpan minInterval, TimeProvider? clock = null) :
 public sealed partial class ProviderHttp : IDisposable
 {
     public const string UserAgent = "LibraryDisplay/1.0";
+    public const int DefaultMaxCacheEntries = 128;
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
     private readonly HttpClient _client;
     private readonly RateGate _gate;
     private readonly ILogger _logger;
+    private readonly int _maxCacheEntries;
     private readonly Dictionary<string, string> _cache = new(StringComparer.Ordinal);
+    private readonly Queue<string> _cacheOrder = new();
     private readonly Lock _cacheLock = new();
 
     /// <param name="client">The process-wide HttpClient; not disposed here.</param>
-    public ProviderHttp(HttpClient client, RateGate gate, ILogger? logger = null)
+    public ProviderHttp(HttpClient client, RateGate gate, ILogger? logger = null, int maxCacheEntries = DefaultMaxCacheEntries)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(gate);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxCacheEntries);
         _client = client;
         _gate = gate;
         _logger = logger ?? NullLogger.Instance;
+        _maxCacheEntries = maxCacheEntries;
     }
 
     /// <summary>Creates the HttpClient the app should share (10 s timeout, generic User-Agent).</summary>
@@ -111,10 +116,7 @@ public sealed partial class ProviderHttp : IDisposable
         try
         {
             var document = JsonDocument.Parse(last.Value!);
-            lock (_cacheLock)
-            {
-                _cache[key] = last.Value!;
-            }
+            CachePut(key, last.Value!);
 
             return LookupResult<JsonDocument>.Ok(document);
         }
@@ -126,6 +128,31 @@ public sealed partial class ProviderHttp : IDisposable
     }
 
     public void Dispose() => _gate.Dispose();
+
+    private void CachePut(string key, string value)
+    {
+        if (_maxCacheEntries == 0)
+        {
+            return;
+        }
+
+        lock (_cacheLock)
+        {
+            if (_cache.ContainsKey(key))
+            {
+                _cache[key] = value;
+                return;
+            }
+
+            while (_cache.Count >= _maxCacheEntries && _cacheOrder.Count > 0)
+            {
+                _cache.Remove(_cacheOrder.Dequeue());
+            }
+
+            _cache[key] = value;
+            _cacheOrder.Enqueue(key);
+        }
+    }
 
     private async Task<LookupResult<string>> GetOnceAsync(Uri url, string logUrl, CancellationToken cancellationToken)
     {

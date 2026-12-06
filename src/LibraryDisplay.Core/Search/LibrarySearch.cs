@@ -1,4 +1,5 @@
 using LibraryDisplay.Core.Domain;
+using LibraryDisplay.Core.Layout;
 
 namespace LibraryDisplay.Core.Search;
 
@@ -38,11 +39,12 @@ public static class LibrarySearch
 
         var genreList = genres.ToList();
         var genresById = genreList.ToDictionary(g => g.Id);
+        genresById.TryGetValue(VirtualGenres.ToBeReadGenreId, out var tbrGenre);
         var results = new List<(SearchResult Result, string SortTitle)>();
 
         foreach (var genre in genreList)
         {
-            if (new SearchableText(genre.Name).Contains(query))
+            if (MatchesGenre(genre, query))
             {
                 results.Add((new SearchResult(SearchMatch.GenreName, genre, null), TextFolding.FoldWords(genre.Name)));
             }
@@ -50,15 +52,19 @@ public static class LibrarySearch
 
         foreach (var book in books)
         {
-            if (!genresById.TryGetValue(book.GenreId, out var genre))
+            genresById.TryGetValue(book.GenreId, out var realGenre);
+            var displayGenre = book.ReadingStatus == ReadingStatus.ToBeRead
+                ? tbrGenre ?? realGenre
+                : realGenre;
+            if (displayGenre is null)
             {
                 continue;
             }
 
-            var match = MatchBook(book, query);
+            var match = MatchBook(book, query, displayGenre, realGenre);
             if (match is { } m)
             {
-                results.Add((new SearchResult(m, genre, book), TextFolding.FoldWords(book.Title)));
+                results.Add((new SearchResult(m, displayGenre, book), TextFolding.FoldWords(book.Title)));
             }
         }
 
@@ -71,7 +77,18 @@ public static class LibrarySearch
             .ToList();
     }
 
-    private static SearchMatch? MatchBook(Book book, SearchableText query)
+    private static bool MatchesGenre(Genre genre, SearchableText query)
+    {
+        if (new SearchableText(genre.Name).Contains(query))
+        {
+            return true;
+        }
+
+        return genre.Id == VirtualGenres.ToBeReadGenreId
+            && genre.Keywords.Any(k => new SearchableText(k).Contains(query));
+    }
+
+    private static SearchMatch? MatchBook(Book book, SearchableText query, Genre displayGenre, Genre? realGenre)
     {
         var title = new SearchableText(book.Title);
         if (title.StartsWith(query))
@@ -93,6 +110,16 @@ public static class LibrarySearch
         if (title.Contains(query) || authors.Contains(query) || new SearchableText(book.Subtitle).Contains(query))
         {
             return SearchMatch.Substring;
+        }
+
+        if (book.ReadingStatus == ReadingStatus.ToBeRead)
+        {
+            if (MatchesGenre(displayGenre, query)
+                || (realGenre is not null && new SearchableText(realGenre.Name).Contains(query))
+                || VirtualGenres.ToBeRead.Keywords.Any(k => new SearchableText(k).Contains(query)))
+            {
+                return SearchMatch.Substring;
+            }
         }
 
         return null;

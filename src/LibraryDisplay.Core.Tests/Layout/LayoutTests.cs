@@ -54,6 +54,16 @@ public sealed class BookGeometryTests
     {
         Assert.Equal(BookGeometry.DefaultSize(BookFormat.Ebook), BookGeometry.SizeOf(BookFormat.Ebook, 500, new Dimensions(240, 160, 40)));
     }
+
+    [Fact]
+    public void Estimate_FormatAndPages_ReturnsEstimatedDimensions()
+    {
+        var dims = BookGeometry.Estimate(BookFormat.Hardcover, 400);
+
+        Assert.Equal(235, dims.HeightMm);
+        Assert.Equal(155, dims.WidthMm);
+        Assert.Equal(26.0, dims.ThicknessMm!.Value, 3);
+    }
 }
 
 public sealed class ShelfLayoutTests
@@ -239,6 +249,50 @@ public sealed class ShelfLayoutTests
         var book = new BookPlacement(1, 0, 0, spec.InnerWidthMm - 45, new BookSize(400, 250, 40), 0.75);
 
         Assert.Equal(1, ShelfLayout.FrontCoverFacingOpenSpace([book], spec)?.BookId);
+    }
+
+    [Fact]
+    public void SectionGenreIdOf_OwnedVsToBeRead_ReturnsRealOrVirtualId()
+    {
+        var owned = Book(1, 5, "#AA0000");
+        var tbr = Book(2, 5, "#00AA00") with { ReadingStatus = ReadingStatus.ToBeRead };
+
+        Assert.Equal(5, ShelfLayout.SectionGenreIdOf(owned));
+        Assert.Equal(VirtualGenres.ToBeReadGenreId, ShelfLayout.SectionGenreIdOf(tbr));
+    }
+
+    [Fact]
+    public void ComputeLibrary_WithToBeReadBooks_AppendsVirtualBookcaseAndPreservesRealGenre()
+    {
+        var fantasy = new Genre(1, "Fantasy", 0, ["fantasy"], false);
+        var classics = new Genre(2, "Classics", 1, ["classics"], false);
+        var books = new[]
+        {
+            Book(1, fantasy.Id, "#AA0000"),
+            Book(2, classics.Id, "#00AA00") with { Title = "Железният светилник", ReadingStatus = ReadingStatus.ToBeRead },
+            Book(3, fantasy.Id, "#0000AA") with { Title = "Dune", ReadingStatus = ReadingStatus.ToBeRead },
+        };
+
+        var sections = ShelfLayout.ComputeLibrary(books, [fantasy, classics], BookcaseUnitSpec.Default, decorate: true);
+
+        Assert.Equal(2, sections.Count);
+        Assert.Equal(fantasy.Id, sections[0].Genre.Id);
+        Assert.Equal([1L], sections[0].Placements.Select(p => p.BookId));
+        Assert.Equal(VirtualGenres.ToBeReadGenreId, sections[1].Genre.Id);
+        Assert.Equal("To Be Read", sections[1].Genre.Name);
+        Assert.Equal(2, sections[1].Placements.Count);
+        Assert.NotEmpty(sections[1].Decorations);
+        Assert.Equal(classics.Id, books[1].GenreId); // real genre preserved
+    }
+
+    [Fact]
+    public void ComputeLibrary_NoToBeReadBooks_OmitsVirtualBookcase()
+    {
+        var fantasy = new Genre(1, "Fantasy", 0, ["fantasy"], false);
+        var sections = ShelfLayout.ComputeLibrary([Book(1, fantasy.Id, "#AA0000")], [fantasy], BookcaseUnitSpec.Default);
+
+        Assert.Single(sections);
+        Assert.DoesNotContain(sections, s => s.Genre.Id == VirtualGenres.ToBeReadGenreId);
     }
 
     internal static Book Book(long id, long genreId, string color) => new()

@@ -159,6 +159,47 @@ public sealed class LibrarySearchTests
         Assert.Equal(Classics, Query("тютюн")[0].Genre);
     }
 
+    [Fact]
+    public void Query_ToBeReadBookWithoutRealGenreInCarousel_IsSearchableViaVirtualGenre()
+    {
+        var scifi = new Genre(99, "Science Fiction", 3, [], false);
+        var tbrBook = Book(20, "Железният светилник", "Димитър Талев", scifi) with { ReadingStatus = ReadingStatus.ToBeRead };
+        var carouselGenres = new[] { Classics, VirtualGenres.ToBeRead };
+
+        var byTitle = LibrarySearch.Query("светилник", [Books[0], tbrBook], carouselGenres);
+        var hit = Assert.Single(byTitle);
+        Assert.Equal(tbrBook, hit.Book);
+        Assert.Equal(VirtualGenres.ToBeRead, hit.Genre);
+        Assert.Equal(SearchMatch.TitleWordStart, hit.Match);
+    }
+
+    [Theory]
+    [InlineData("to be read")]
+    [InlineData("tbr")]
+    [InlineData("за четене")]
+    public void Query_ToBeReadKeywords_FindVirtualGenreAndTbrBooks(string queryText)
+    {
+        var tbrBook = Book(21, "Бай Ганьо", "Алеко Константинов", Classics) with { ReadingStatus = ReadingStatus.ToBeRead };
+        var genres = new[] { Classics, VirtualGenres.ToBeRead };
+
+        var results = LibrarySearch.Query(queryText, [Books[0], tbrBook], genres);
+
+        Assert.Contains(results, r => r.IsGenre && r.Genre.Id == VirtualGenres.ToBeReadGenreId);
+        Assert.Contains(results, r => r.Book?.Id == tbrBook.Id && r.Genre.Id == VirtualGenres.ToBeReadGenreId);
+        Assert.DoesNotContain(results, r => r.Book?.Id == Books[0].Id);
+    }
+
+    [Fact]
+    public void Query_ToBeReadBook_MatchesRealGenreNameWhenPresent()
+    {
+        var tbrBook = Book(22, "Невероятна история", "Автор", Fantasy) with { ReadingStatus = ReadingStatus.ToBeRead };
+        var genres = new[] { Classics, Fantasy, VirtualGenres.ToBeRead };
+
+        var results = LibrarySearch.Query("fantasy", [Books[0], tbrBook], genres);
+
+        Assert.Contains(results, r => r.Book?.Id == tbrBook.Id && r.Genre.Id == VirtualGenres.ToBeReadGenreId);
+    }
+
     private static Book Book(long id, string title, string authors, Genre genre, string? subtitle = null) => new()
     {
         Id = id,

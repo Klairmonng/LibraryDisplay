@@ -30,5 +30,6 @@ public sealed record Book
     public string Summary { get; init; } = string.Empty;
     public bool SummaryManual { get; init; }
     public string? DescriptionRaw { get; init; }
+    public ReadingStatus ReadingStatus { get; init; } = ReadingStatus.Owned;
     public required DateTimeOffset AddedAt { get; init; }
 }

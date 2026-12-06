@@ -357,6 +357,27 @@ public sealed class ProviderHttpTests
     }
 
     [Fact]
+    public async Task GetJsonAsync_ExceedsCacheLimit_EvictsOldestEntry()
+    {
+        var handler = new FakeHandler().Route("example.test", HttpStatusCode.OK, "{\"a\":1}");
+        using var http = new ProviderHttp(ProviderHttp.CreateDefaultClient(handler), new RateGate(TimeSpan.Zero), maxCacheEntries: 2);
+        var ct = TestContext.Current.CancellationToken;
+        var u1 = new Uri("https://example.test/1");
+        var u2 = new Uri("https://example.test/2");
+        var u3 = new Uri("https://example.test/3");
+
+        (await http.GetJsonAsync(u1, "u1", ct)).Value!.Dispose();
+        (await http.GetJsonAsync(u2, "u2", ct)).Value!.Dispose();
+        (await http.GetJsonAsync(u3, "u3", ct)).Value!.Dispose(); // evicts u1
+
+        (await http.GetJsonAsync(u2, "u2", ct)).Value!.Dispose(); // cached
+        Assert.Equal(3, handler.Requests.Count);
+
+        (await http.GetJsonAsync(u1, "u1", ct)).Value!.Dispose(); // evicted -> refetched
+        Assert.Equal(4, handler.Requests.Count);
+    }
+
+    [Fact]
     public async Task GetJsonAsync_Http_IsRefused()
     {
         var handler = new FakeHandler();
