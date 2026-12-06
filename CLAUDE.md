@@ -16,7 +16,7 @@ Windows desktop app showing the user's owned books as a cozy 3D library (genre b
 - Godot C# build: `dotnet build game/LibraryDisplay.csproj` (the headless `--build-solutions --quit` hung once). Exe: `$LOCALAPPDATA/Microsoft/WinGet/Packages/GodotEngine.GodotEngine.Mono_Microsoft.Winget.Source_8wekyb3d8bbwe/Godot_v4.7.2-stable_mono_win64/Godot_v4.7.2-stable_mono_win64_console.exe`.
 - Commits: `git -c user.name=klairmonng -c user.email=<user email> commit ...` (no global git identity). Conventional Commits.
 - GitHub: private repo `Klairmonng/libraryDisplay`; gh CLI at `C:\Program Files\GitHub CLI\gh.exe` (may not be on PATH in Bash).
-- Branches: `main` (releases) ← `dev` (integration) ← `feature/<topic>` branched off `dev` (user's rule). Never commit work directly to main.
+- Branches: `main` (releases) ← `dev` (integration) ← `feature/<topic>` branched off `dev` (user's rule). Never commit work directly to main. The app's worktrees start on `claude/<name>`: switch to `feature/<topic>` before the first commit.
 
 ## Conventions
 - Core: TreatWarningsAsErrors, nullable, file-scoped namespaces; pure functions for rules; Core in mm, Godot in metres.
