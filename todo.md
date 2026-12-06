@@ -15,12 +15,12 @@
 - Tech debt from M1: re-record Google fixtures with a real key; case-insensitive genre-name duplicate check in Manager; optional `ъ`→`u` search alternative
 - O1: Godot window started minimized grows to max height when restored + SetWindowPos'd by another program; recheck only if a user reports a giant window
 ## Future: visual quality (user, 2026-12-06; ranked by user priority)
-- **Top priority — Book meshes:** gaps between panels; hardcover books are transparent on the inside of the cover when looking around (missing/back-facing faces); cover, spine and page block don't meet exactly (`game/scripts/Scene/BookMeshFactory.cs`, `MeshBuilder.cs`)
-- **High priority — Lighting:** improve overall 3D scene lighting (key/fill/ambient balance, shadow quality, specular/material response in `LibraryScene.cs`, `MoodController.cs`) — current lighting may be holding back the look of bookcases, books and signs
-- **High priority — Background:** richer background than flat solid colour + basic vignette (e.g. subtle wall/room ambience or layered depth in `BackdropController.cs`, `MoodController.cs`)
-- Back covers: real books have one; give the back face its own texture (back cover image or a plain/blurb design) instead of plain cloth
-- Spine text: vary the typography per book like real spines (serif/sans/display, weights) instead of one default font; needs Cyrillic-capable fonts (`FontLibrary.cs`, `CanvasBaker.cs`)
-- Decorations: Blender quality pass and more variations per type (`DecorationModels.cs`; per-type toggles in Settings done in M7)
+- **Top priority — Physical book meshes (hybrid):** make `BookMeshFactory.cs` / `MeshBuilder.cs` watertight (fix gaps between panels, solid inside-cover endpaper faces so hardcovers aren't transparent when turned, slightly curved spine, exact cover/spine/page-block fit); add per-book page tinting (aged/cream/white), back cover textures, varied Cyrillic-capable spine typography (`FontLibrary.cs`, `CanvasBaker.cs`), and optional Blender-baked emboss/foil/normal accents
+- **High priority — Lighting:** improve overall 3D scene lighting (soft environment/IBL, key/fill/ambient balance, shadow quality, material response in `LibraryScene.cs`, `MoodController.cs`)
+- **High priority — Background:** upgrade solid background beyond flat colour + basic vignette (subtle wall/room ambience, depth gradient, or optional light Blender backdrop in `BackdropController.cs`, `MoodController.cs`)
+- **Blender GLBs — Decorations & bookends:** replace procedural `DecorationModels.cs` primitives (plants, succulents, candles, lamps, globe, hourglass, frames, book stacks, brick figures, sculpted per-style bookends) with Blender GLB models and more variations per type
+- **Blender GLBs — Kindle & Audiobook cases:** replace procedural e-reader and audiobook jewel-case meshes with fixed-dimension Blender GLB models (rounded bezels, recessed screen, gap-free hinged lid)
+- **Optional Blender GLBs — Per-style genre signs:** give each bookcase style its own plaque silhouette (arched gothic, sleek sci-fi plate, minimal wood tag) beyond the shared bevelled `sign_plaque.glb`
 ## Blocked / needs decision
 - "To Be Read" design: hybrid (`reading_status` column + virtual "To Be Read" bookcase preserving real genre) vs built-in "To Be Read" genre; CSV import scope (Goodreads/StoryGraph/Calibre/generic + background enrichment)
 ## Done (last session)
