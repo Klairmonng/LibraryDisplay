@@ -35,7 +35,6 @@ public sealed unsafe class MouseForwarder : IDisposable
     private uint _threadId;
     private nint _hook;
 
-    public int CapturedCount { get; private set; }
     public string LastError { get; private set; } = string.Empty;
 
     /// <summary>Starts the hook thread. <paramref name="ownWindow"/> is excluded (it receives input itself).</summary>
@@ -152,7 +151,6 @@ public sealed unsafe class MouseForwarder : IDisposable
 
         var wheel = kind == ForwardedMouseKind.Wheel ? (short)(info.MouseData >> 16) : 0;
         _queue.Enqueue(new ForwardedMouseEvent(kind, info.Pt.X - _monitor.Left, info.Pt.Y - _monitor.Top, wheel));
-        CapturedCount++;
     }
 
     private bool IsDesktopShellAt(POINT point)

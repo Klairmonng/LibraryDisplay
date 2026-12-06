@@ -114,7 +114,7 @@ public sealed partial class LibraryEditor
     public string? CoverPath(Book book)
     {
         ArgumentNullException.ThrowIfNull(book);
-        return book.CoverFile is null ? null : Path.Combine(_paths.Covers, book.CoverFile);
+        return _paths.CoverPath(book.CoverFile);
     }
 
     private string WriteCover(long id, byte[] jpeg)
@@ -136,15 +136,14 @@ public sealed partial class LibraryEditor
 
     private void DeleteCoverFile(string coverFile)
     {
-        // Only plain names inside covers\ (never follow a path stored in the database).
-        if (coverFile != Path.GetFileName(coverFile))
+        if (_paths.CoverPath(coverFile) is not { } path)
         {
             return;
         }
 
         try
         {
-            File.Delete(Path.Combine(_paths.Covers, coverFile));
+            File.Delete(path);
         }
         catch (IOException ex)
         {

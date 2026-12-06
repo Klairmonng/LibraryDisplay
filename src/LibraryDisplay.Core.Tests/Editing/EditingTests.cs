@@ -609,6 +609,20 @@ public sealed class LibraryEditorTests : DatabaseTestBase
         Assert.False(File.Exists(path));
         Assert.False(editor.Delete(book.Id));
     }
+
+    [Fact]
+    public void Delete_CoverNamePointingOutsideCovers_OtherFileKept()
+    {
+        var editor = Editor();
+        var book = editor.Add(Draft(), EditingData.Jpeg);
+        var outside = Path.Combine(Temp.Path, "keep.txt");
+        File.WriteAllText(outside, "не трий");
+        Books.SetCoverFile(book.Id, @"..\keep.txt");
+
+        Assert.Null(editor.CoverPath(Books.Get(book.Id)!));
+        Assert.True(editor.Delete(book.Id));
+        Assert.True(File.Exists(outside));
+    }
 }
 
 public sealed class PipeClientTests

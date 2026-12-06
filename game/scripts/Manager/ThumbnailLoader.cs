@@ -50,8 +50,8 @@ public sealed class ThumbnailLoader(CoverDownloader downloader)
             var bytes = await downloader.DownloadAsync(url, cancellationToken);
             var image = bytes.IsOk ? await Task.Run(() => ImageImport.DecodeThumbnail(bytes.Value!), cancellationToken) : null;
 
-            // Open Library answers a missing cover id with a 1×1 placeholder: treat it as no cover.
-            var texture = image is null || image.GetWidth() < 8 ? null : ImageTexture.CreateFromImage(image);
+            // Open Library answers a missing cover id with a 1×1 placeholder; DecodeThumbnail refuses it as too small.
+            var texture = image is null ? null : ImageTexture.CreateFromImage(image);
             _textures[url] = texture;
             return texture;
         }

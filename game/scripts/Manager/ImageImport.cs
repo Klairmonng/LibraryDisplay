@@ -94,6 +94,11 @@ public static class ImageImport
             throw new CoverImportException(CoverRules.TooLargeMessage);
         }
 
+        if (CoverRules.CheckHeader(data) is { } problem)
+        {
+            throw new CoverImportException(problem);
+        }
+
         var image = new Image();
         var error = CoverRules.Sniff(data) switch
         {
@@ -104,7 +109,7 @@ public static class ImageImport
         };
         if (error != Error.Ok || image.IsEmpty())
         {
-            throw new CoverImportException("That image could not be read (it may be damaged).");
+            throw new CoverImportException(CoverRules.DamagedMessage);
         }
 
         return image;
