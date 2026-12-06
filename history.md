@@ -1,6 +1,14 @@
 # History
 (newest first)
 
+## 2026-12-06: M4/M5 checkpoints passed
+- Decided (user): M4 complete; M5 complete (Start with Windows and lock pause not tried yet, stay on the QA checklist).
+- Feedback: tray menu should have its own Manager / Settings item instead of only "Add or edit books…" → todo.
+
+## 2026-12-06: T6.1 committed, pushed, PR #9 into dev
+- Did: commits 24e05a2 (fix(qa) screenshot titles + encoding guard), 9a2fd71 (feat(manager) text and button size), 97b7c84 (docs(qa) report + state) on `claude/m6-qa-8ee8b1`; pushed; PR https://github.com/Klairmonng/LibraryDisplay/pull/9 (base `dev`).
+- Learned: `game/assets/icon.png.import` churns on export (`tools/package.ps1`); revert it with `git checkout --` before committing.
+
 ## 2026-12-06: M6 T6.1 QA pass + Manager size setting
 - Did: QA report `.10x/decisions/qa/library-display.md` (tests, 44 screenshots, idle cost, exported-build smoke, defects, user checklist).
 - Did: fixed D1: Cyrillic titles in `game/scripts/Tools/ScreenshotRunner.cs` were mojibake since 51816b1, so hover/pull-mid crashed and inspect/open/open-audio rendered no book; missing demo book now throws; guard test `src/LibraryDisplay.Core.Tests/Repository/SourceEncodingTests.cs`.
