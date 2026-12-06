@@ -1,3 +1,4 @@
+using LibraryDisplay.Core.Infrastructure;
 using LibraryDisplay.Core.Ipc;
 using LibraryDisplay.Game.Desktop.Native;
 
@@ -25,6 +26,26 @@ public static class ManagerInstance
         s_mutex = mutex;
         return true;
     }
+
+    /// <summary>True when another Manager process already owns the per-user mutex.</summary>
+    public static bool IsRunning()
+    {
+        if (!Mutex.TryOpenExisting(PipeNames.ManagerMutexName(PipeNames.CurrentUserSid()), out var existing))
+        {
+            return false;
+        }
+
+        existing.Dispose();
+        return true;
+    }
+
+    /// <summary>Asks the running Manager over its pipe to switch to <paramref name="section"/>.</summary>
+    public static Task<bool> TryShowSectionAsync(ManagerSection section) =>
+        PipeClient.TrySendAsync(PipeNames.ManagerPipeName(PipeNames.CurrentUserSid()), new ShowManagerSectionMessage(section));
+
+    /// <summary>Asks the running Manager over its pipe to close cleanly (when the Display quits).</summary>
+    public static Task<bool> TryCloseAsync() =>
+        PipeClient.TrySendAsync(PipeNames.ManagerPipeName(PipeNames.CurrentUserSid()), new CloseManagerMessage());
 
     /// <summary>Brings the running Manager forward; false when its window was not found.</summary>
     public static bool FocusExisting()

@@ -25,6 +25,9 @@ public static class PipeNames
 
     public static string PipePath(string userSid) => @"\\.\pipe\" + PipeName(userSid);
 
+    /// <summary>Per-user pipe name listened to by the running Manager (switches active section on tray/CLI requests).</summary>
+    public static string ManagerPipeName(string userSid) => Prefix + "Manager." + SuffixFor(userSid);
+
     /// <summary>Session-local mutex that keeps one Manager window per user.</summary>
     public static string ManagerMutexName(string userSid) => @"Local\" + Prefix + "Manager." + SuffixFor(userSid);
 

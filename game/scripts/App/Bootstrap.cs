@@ -22,6 +22,7 @@ public partial class Bootstrap : Node
     private WallpaperSession? _wallpaper;
     private PauseController? _pause;
     private TrayMenu? _tray;
+    private bool _quitting;
 
     public override async void _Ready()
     {
@@ -38,7 +39,7 @@ public partial class Bootstrap : Node
             switch (arguments.Mode)
             {
                 case AppMode.Manager:
-                    StartManager();
+                    await StartManagerAsync(arguments);
                     return;
                 case AppMode.Screenshot when ManagerScreenshotRunner.IsManagerScenario(arguments.Scenario):
                     await StartManagerScreenshotAsync(arguments);
@@ -68,6 +69,24 @@ public partial class Bootstrap : Node
 
     public override void _Notification(int what)
     {
+        if (what == NotificationWMCloseRequest && AppServices.Arguments.Mode == AppMode.Display && !_quitting)
+        {
+            _quitting = true;
+            if (ManagerInstance.IsRunning())
+            {
+                try
+                {
+                    ManagerInstance.TryCloseAsync().GetAwaiter().GetResult();
+                }
+                catch (Exception ex)
+                {
+                    _log?.LogWarning(ex, "Close request: closing Manager failed");
+                }
+            }
+
+            _wallpaper?.Leave();
+        }
+
         if (what == NotificationWMCloseRequest || what == NotificationPredelete)
         {
             if (AppServices.Arguments.Mode == AppMode.Manager)
@@ -99,7 +118,7 @@ public partial class Bootstrap : Node
         hotkey.Setup(() => _scene, () => _wallpaper?.IsEmbedded == true);
         _tray = new TrayMenu();
         AddChild(_tray);
-        _tray.Setup(_pause, () => hotkey.Open("Tray"), SetMood, Quit);
+        _tray.Setup(_pause, () => hotkey.Open("Tray"), SetMood, () => _ = QuitAsync());
         link.Setup(() => _scene, RebuildSceneAsync, () => _ = PlaceAsync(arguments), () =>
         {
             hotkey.Apply();
@@ -153,12 +172,15 @@ public partial class Bootstrap : Node
         GetTree().Quit(exitCode);
     }
 
-    /// <summary>The Manager window (spec §2.1): one per user; a second launch focuses the first.</summary>
-    private void StartManager()
+    /// <summary>The Manager window (spec §2.1): one per user; a second launch switches section (if given) and focuses the first.</summary>
+    private async Task StartManagerAsync(AppArguments arguments)
     {
         if (!ManagerInstance.TryAcquire())
         {
-            _log?.LogInformation("Manager already running; focusing it: {Found}", ManagerInstance.FocusExisting());
+            var switched = arguments.ManagerSection is { } requested
+                && await ManagerInstance.TryShowSectionAsync(requested);
+            var focused = ManagerInstance.FocusExisting();
+            _log?.LogInformation("Manager already running; switched={Switched} focused={Focused}", switched, focused);
             GetTree().Quit();
             return;
         }
@@ -172,8 +194,12 @@ public partial class Bootstrap : Node
 
         var root = new ManagerRoot();
         AddChild(root);
-        root.Setup(offline: false);
-        _log?.LogInformation("Manager ready: {Books} books, catalogue {Catalogue}", root.Context.Editor.Books.GetAll().Count,
+        root.Setup(offline: false, arguments.ManagerSection ?? ManagerSection.Add);
+        var link = new ManagerLink();
+        AddChild(link);
+        link.Setup(root.ShowSection);
+        _log?.LogInformation("Manager ready ({Section}): {Books} books, catalogue {Catalogue}",
+            root.Section, root.Context.Editor.Books.GetAll().Count,
             root.Context.Catalogue.HasGoogle ? "Open Library + Google Books" : "Open Library");
     }
 
@@ -268,11 +294,32 @@ public partial class Bootstrap : Node
     private void SyncStartup() =>
         StartupSync.Apply(AppServices.Settings, skip: AppServices.IsDemo || AppServices.Arguments.DataRoot is not null, _log!);
 
-    /// <summary>Tray → Quit: leave the desktop (the normal wallpaper comes back) and exit.</summary>
-    private void Quit()
+    /// <summary>Tray → Quit: close any running Manager, leave the desktop (the normal wallpaper comes back) and exit.</summary>
+    private async Task QuitAsync()
     {
-        _wallpaper?.Leave();
-        GetTree().Quit();
+        if (_quitting)
+        {
+            return;
+        }
+
+        _quitting = true;
+        try
+        {
+            if (ManagerInstance.IsRunning())
+            {
+                var closed = await ManagerInstance.TryCloseAsync();
+                _log?.LogInformation("Quit: asked Manager to close ({Closed})", closed);
+            }
+        }
+        catch (Exception ex)
+        {
+            _log?.LogWarning(ex, "Quit: closing Manager failed");
+        }
+        finally
+        {
+            _wallpaper?.Leave();
+            GetTree().Quit();
+        }
     }
 
     private static void PlaceDisplayWindow(bool windowed)

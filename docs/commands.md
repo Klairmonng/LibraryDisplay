@@ -9,7 +9,7 @@
 | `& $godot --path game` | Display on the monitor from Settings (default: the first non-main monitor), as Settings → Show as says: wallpaper (default) or a borderless window |
 | `& $godot --path game -- --wallpaper` | Display behind the desktop icons, whatever Settings says |
 | `& $godot --path game -- --windowed` | Display in a 1600×900 window on the current screen (wins over everything else) |
-| `& $godot --path game -- --manager` | Manager window (only one at a time; a second launch focuses the first) |
+| `& $godot --path game -- --manager` | Manager window (only one at a time; a second launch focuses the first; add `--section add\|library\|genres\|settings` to open or switch to that page) |
 | `--search` | Find-a-book pop-up on its own — not built yet (M5); inside the Display use Ctrl+F or `/` |
 | `--demo` | Use the demo library in `%LOCALAPPDATA%\LibraryDisplay-Demo\` (add to any of the above) |
 | `--data <folder>` | Use another data folder |
@@ -19,15 +19,18 @@ idle (no book pulled out, no trip, no drag, search closed).
 
 ### Tray icon
 
-The Display puts a small bookshelf icon in the notification area (it may hide under the ^ arrow). Right-click:
+The Display puts a small bookshelf icon in the notification area (it may hide under the ^ arrow). Double-click to open
+the Manager, or right-click:
 
 - **Find a book…**: the search box on the Display's monitor (also Ctrl+Alt+F).
-- **Add or edit books…**: opens the Manager (with `--demo` / `--data` if the Display has them).
+- **Add a book…**: opens the Manager on Add a book (or switches the running Manager to it).
+- **Manager…**: opens the Manager on Library (or switches the running Manager to it).
+- **Settings…**: opens the Manager on Settings (or switches the running Manager to it). All three pass `--demo` / `--data` if the Display has them.
 - **Mood ▸**: switches the mood at once and saves it.
 - **Pause**: stops drawing until you untick it. The Display also pauses by itself while the screen is locked,
   while a full-screen app or any window covers its monitor, and on battery if Settings → Pause on battery is on
   (the tooltip says why). Find a book… resumes a manual pause.
-- **Quit Library Display**: leaves the desktop (the normal wallpaper comes back) and exits.
+- **Quit Library Display**: closes the Manager (if open), leaves the desktop (the normal wallpaper comes back) and exits.
 
 ### Background (Settings → Background, per mood)
 

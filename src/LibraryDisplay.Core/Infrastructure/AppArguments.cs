@@ -15,6 +15,58 @@ public enum AppMode
     Screenshot,
 }
 
+public enum ManagerSection
+{
+    Add,
+    Library,
+    Genres,
+    Settings,
+}
+
+/// <summary>Wire/CLI names for <see cref="ManagerSection"/>.</summary>
+public static class ManagerSections
+{
+    public static string WireName(ManagerSection section) => section switch
+    {
+        ManagerSection.Add => "add",
+        ManagerSection.Library => "library",
+        ManagerSection.Genres => "genres",
+        ManagerSection.Settings => "settings",
+        _ => throw new ArgumentOutOfRangeException(nameof(section), section, null),
+    };
+
+    public static ManagerSection? Parse(string? value, StringComparison comparison = StringComparison.Ordinal)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var trimmed = value.Trim();
+        if (trimmed.Equals("add", comparison))
+        {
+            return ManagerSection.Add;
+        }
+
+        if (trimmed.Equals("library", comparison))
+        {
+            return ManagerSection.Library;
+        }
+
+        if (trimmed.Equals("genres", comparison))
+        {
+            return ManagerSection.Genres;
+        }
+
+        if (trimmed.Equals("settings", comparison))
+        {
+            return ManagerSection.Settings;
+        }
+
+        return null;
+    }
+}
+
 /// <summary>
 /// Command-line options (the part after Godot's <c>--</c>). Accepts <c>--name value</c> and <c>--name=value</c>.
 /// </summary>
@@ -39,8 +91,11 @@ public sealed record AppArguments
     /// <summary>Overrides the data folder (tests, screenshots).</summary>
     public string? DataRoot { get; init; }
 
-    /// <summary>Options for a Manager started from this process (tray): same sample library / data folder.</summary>
-    public IReadOnlyList<string> ManagerArguments()
+    /// <summary><c>--section &lt;add|library|genres|settings&gt;</c>: Manager page to open (null = default / keep current).</summary>
+    public ManagerSection? ManagerSection { get; init; }
+
+    /// <summary>Options for a Manager started from this process (tray): same sample library / data folder and optional page.</summary>
+    public IReadOnlyList<string> ManagerArguments(ManagerSection? section = null)
     {
         var args = new List<string> { "--manager" };
         if (Demo)
@@ -52,6 +107,12 @@ public sealed record AppArguments
         {
             args.Add("--data");
             args.Add(DataRoot);
+        }
+
+        if (section is { } target)
+        {
+            args.Add("--section");
+            args.Add(ManagerSections.WireName(target));
         }
 
         return args;
@@ -106,6 +167,9 @@ public sealed record AppArguments
                     break;
                 case "DATA":
                     result = result with { DataRoot = value };
+                    break;
+                case "SECTION":
+                    result = result with { ManagerSection = ManagerSections.Parse(value, StringComparison.OrdinalIgnoreCase) };
                     break;
                 case "DEMO":
                     result = result with { Demo = true };

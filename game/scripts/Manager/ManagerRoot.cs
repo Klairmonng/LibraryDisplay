@@ -1,17 +1,10 @@
 using Godot;
+using LibraryDisplay.Core.Infrastructure;
 using LibraryDisplay.Game.App;
 using LibraryDisplay.Game.Scene;
 using Microsoft.Extensions.Logging;
 
 namespace LibraryDisplay.Game.Manager;
-
-public enum ManagerSection
-{
-    Add,
-    Library,
-    Genres,
-    Settings,
-}
 
 /// <summary>A screen in the Manager. Pages are plain controls; <see cref="Shown"/> runs each time one comes to the front.</summary>
 public abstract partial class ManagerPage : MarginContainer
@@ -62,7 +55,7 @@ public partial class ManagerRoot : Control
 
     public SearchPage Search => _search ??= new SearchPage(this);
 
-    public void Setup(bool offline)
+    public void Setup(bool offline, ManagerSection startSection = ManagerSection.Add)
     {
         _log = AppServices.Logger<ManagerRoot>();
         var fonts = new FontLibrary();
@@ -102,7 +95,7 @@ public partial class ManagerRoot : Control
         main.AddChild(toastMargin);
 
         GetWindow().FilesDropped += OnFilesDropped;
-        ShowSection(ManagerSection.Add);
+        ShowSection(startSection);
     }
 
     public override void _Process(double delta)

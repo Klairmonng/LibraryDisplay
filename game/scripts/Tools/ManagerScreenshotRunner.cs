@@ -1,6 +1,7 @@
 using Godot;
 using LibraryDisplay.Core.Domain;
 using LibraryDisplay.Core.Editing;
+using LibraryDisplay.Core.Infrastructure;
 using LibraryDisplay.Game.App;
 using LibraryDisplay.Game.Manager;
 using Microsoft.Extensions.Logging;
