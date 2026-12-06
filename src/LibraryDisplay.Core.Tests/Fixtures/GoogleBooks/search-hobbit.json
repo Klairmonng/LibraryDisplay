@@ -1,0 +1,29 @@
+{
+  "kind": "books#volumes",
+  "totalItems": 1,
+  "items": [
+    {
+      "kind": "books#volume",
+      "id": "hobbitGB001",
+      "volumeInfo": {
+        "title": "The Hobbit",
+        "authors": ["J. R. R. Tolkien"],
+        "publisher": "Mariner Books",
+        "publishedDate": "2012-09-18",
+        "description": "A great modern classic and the prelude to The Lord of the Rings.",
+        "industryIdentifiers": [
+          { "type": "ISBN_10", "identifier": "054792822X" },
+          { "type": "ISBN_13", "identifier": "9780547928227" }
+        ],
+        "pageCount": 300,
+        "printType": "BOOK",
+        "categories": ["Juvenile Fiction / Fantasy & Magic"],
+        "imageLinks": {
+          "thumbnail": "http://books.google.com/books/content?id=hobbitGB001&printsec=frontcover&img=1&zoom=1&source=gbs_api"
+        },
+        "language": "en"
+      },
+      "saleInfo": { "isEbook": true }
+    }
+  ]
+}

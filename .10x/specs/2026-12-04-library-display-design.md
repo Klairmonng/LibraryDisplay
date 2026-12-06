@@ -36,7 +36,7 @@ books are **Bulgarian**; all book data (titles, authors, spines, summaries, sear
 | 7 | Bulgarian | Book data in Bulgarian/Cyrillic fully supported; **interface is English only** (no UI localisation) |
 | 8 | Tech stack | **C# + Godot 4 (.NET build), Compatibility (OpenGL) renderer** |
 | 9 | Structure | One app, two processes: always-on Display + on-demand Manager, sharing local storage |
-| 10 | Bookcase search (added at spec review, 2026-12-04) | Search books/authors/genres from a pop-up; travel to the bookcase: **near → glide, far → the bookcases in between collapse into slivers** so any trip takes ~1 s; the found book glows and is pulled out |
+| 10 | Bookcase search (added at spec review, 2026-12-04) | Search books/authors/genres from a pop-up; travel to the bookcase: **near → glide, far → a 1 s rush past the full-size bookcases** (was: collapse into slivers; changed 2026-12-05); the found book glows and is pulled out |
 
 ### 1.2 Goals (v1)
 
@@ -227,9 +227,9 @@ embedded as wallpaper, the fallback is the Manager process in a compact `--searc
 **Travel** (distance `d` = number of bookcase units between the centred unit and the target unit):
 - If a book is pulled out, it is put back first (quick 0.3 s version).
 - `d ≤ 2` → **glide**: the normal carousel glide, 0.4 s + 0.15 s per unit, ease-out.
-- `d ≥ 3` → **collapse travel**: the units in between shrink sideways into thin slivers (~8 % width) in a quick
-  staggered wave, the row whooshes to the target (ease-in-out, ~1.0 s total regardless of distance), then the
-  slivers spring back to full width (~0.35 s) as the target settles in the centre.
+- `d ≥ 3` → **rush**: the camera speeds up, sweeps past the bookcases at full size and slows into the target
+  (ease-in-out, 1.0 s regardless of distance). *(Changed 2026-12-05 by the user: the earlier sliver collapse looked
+  squashed; bookcases keep their size.)*
 - **Arrival:** the target bookcase does a small settle bounce. A picked **book** glows and is then pulled out
   automatically (enters *Inspecting*); a picked **genre** makes its sign glow briefly.
 - Clicking or scrolling during travel is ignored until arrival (no queued trips).
@@ -452,13 +452,13 @@ Logs: rolling text files in `logs\` (7 days); never contain the API key or mouse
 - **Core unit tests (xUnit), no network:** format normalisation table (§4.3), ISBN parsing/checksums,
   dimension parsing (cm/inches), thickness rules, genre suggestion (EN + BG keywords), summary shortening
   (Latin, Cyrillic, HTML, long first sentence), colour extraction on synthetic pixel buffers, rainbow ordering,
-  shelf layout packing, search ranking + Latin↔Cyrillic transliteration, travel planning (glide vs collapse by
+  shelf layout packing, search ranking + Latin↔Cyrillic transliteration, travel planning (glide vs rush by
   distance), repository + migrations on a temp database, provider JSON parsing against **recorded
   fixtures** (Open Library search/editions/work, Google Books volumes), IPC message (de)serialisation.
   Live-API smoke tests exist but are excluded by default.
 - **Screenshot mode:** `LibraryDisplay.exe --screenshot <scenario> --out <file.png>` renders a seeded demo library
   (~60 books, generated covers, Bulgarian and English titles, every format) in states: idle, hover, pulled-out,
-  open (book, Kindle, audiobook), each mood, see-through, search pop-up, mid-collapse travel. Used for visual review in QA.
+  open (book, Kindle, audiobook), each mood, see-through, search pop-up, mid-rush travel. Used for visual review in QA.
 - **Manual checklist:** wallpaper embedding on DISPLAY2, click/drag/wheel forwarding, fallback to window mode,
   full-screen pause/resume, lock/unlock, monitor unplug, start with Windows, measured idle GPU/CPU/RAM
   (Windows performance counters over 60 s).
@@ -472,7 +472,7 @@ Logs: rolling text files in `logs\` (7 days); never contain the API key or mouse
 | **M0 Toolchain + spikes** | Install .NET SDK + Godot .NET; spike A: Godot window embedded as wallpaper on DISPLAY2 with click forwarding, plus a native pop-up window opened while embedded; spike B: see-through window (Compatibility renderer); spike C: idle GPU/CPU in low-processor mode | All proven, or a new ADR adjusting the design (e.g. window mode becomes the default, or search uses the Manager `--search` fallback) |
 | **M1 Core** | Model, storage + migrations, providers, normalisation, genre, summary, colour, layout + tests | Core tests green |
 | **M2 Static scene** | Bookcases, format meshes, spine baking, layout → scene, carousel + navigation, moods (solid), demo library, screenshot mode | Screenshots of all genres/formats/moods look right |
-| **M3 Interaction** | Hover glow, pull out, inspect drag, open/close (book, Kindle, audiobook), put back, window-mode keys, search pop-up + glide/collapse travel | Smooth at 60 fps; screenshots of each state |
+| **M3 Interaction** | Hover glow, pull out, inspect drag, open/close (book, Kindle, audiobook), put back, window-mode keys, search pop-up + glide/rush travel | Smooth at 60 fps; screenshots of each state |
 | **M4 Manager** | Search → format → edition → confirm → save; manual entry (file/URL); manage list; genres editor; settings | Add an English and a Bulgarian book end-to-end |
 | **M5 Desktop** | Tray, IPC, wallpaper mode + input forwarding, search hotkey + pop-up in wallpaper mode, see-through (both modes), pausing, start with Windows, backups, logs | Manual checklist passes on the user's machine |
 | **M6 Verify + package** | QA report, security review, perf measurement, Godot Windows export to a portable folder/zip | QA + security sign-off |
@@ -489,3 +489,26 @@ Logs: rolling text files in `logs\` (7 days); never contain the API key or mouse
 | Idle cost higher than budget | Low | Spike C measures early; render loop disabled when paused |
 | Native pop-up window misbehaves while the main window is embedded | Medium | Covered by spike A; fallback = Manager `--search` compact mode |
 | Search hotkey already taken by another app | Low | Configurable; failure shown in settings; magnifier sign + tray always work |
+
+---
+
+## 12. Changes from the M2 checkpoint (user, 2026-12-04)
+
+Supersede the matching parts of §3.1, §3.3 and §3.6.
+
+1. **Spread over shelves (§3.3):** a genre's full units still pack top shelf first; its last (or only) unit
+   spreads its books evenly over all five shelves (contiguous runs that minimise the fullest shelf). Book runs
+   alternate left/right alignment per shelf. Pure rule in Core (`ShelfLayout`).
+2. **Decorations:** empty shelf space gets decorations, placed automatically and deterministically by Core
+   (`DecorationPlanner`): bookends at the open end of a book run, small potted plants/succulents, candles, a warm
+   lamp (≤ 1 per unit), ornaments (books lying flat, small globe, hourglass, picture frame) and small brick-built
+   toy figures (snowman, tree, robot, duck). Setting `ShowDecorations` (default on).
+3. **Manual order by dragging:** in the focus view a book can be dragged to any shelf position of its genre. The
+   genre then keeps the user's arrangement (`genres.order_mode = manual`, `shelf_positions` table: slot = unit ×
+   shelves + shelf, position on the shelf); a full shelf pushes its last book on to the next shelf. A "Sort by
+   colour" button returns the genre to rainbow order. Books added later go to the end of the arrangement.
+4. **Focus view (§3.1/§3.6):** clicking a bookcase zooms in until the unit fills the screen width (≈ 2 shelves
+   visible, titles readable). The wheel scrolls up/down the shelves; ◄ ► move to the next unit while staying
+   focused; a 3D "All bookcases" button, right-click or Esc return to the overview. Book interaction (M3) happens
+   in the focus view.
+5. **Readability:** spine text uses more of the spine's thickness.

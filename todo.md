@@ -1,19 +1,32 @@
 # Todo
 ## Now
-- T1.1: build + unit-test Domain types; write `src/LibraryDisplay.Core/Settings/` (AppSettings, SettingsStore atomic write, ISecretProtector DPAPI) + tests; commit
-- T1.2: `Storage/` LibraryDatabase, migration v1 (spec §5 schema + default genres EN/BG keywords), repositories, BackupService (keep 5) + temp-DB tests
-- T1.3: `Metadata/` IsbnParser, DimensionParser, FormatNormalizer (spec §4.3 table)
-- T1.4: HtmlText, SummaryShortener, GenreSuggester (spec §4.4)
-- T1.5: `Colors/` ColorSpaces (OKLab/OKLCH), SpineColorExtractor (k-means), RainbowOrder (§3.3)
+- M6 PR1 (this branch): T6.2 security fixes + spike removal + state refresh → commit, PR into `dev` (user to OK)
 ## Next
-- T1.6: `Layout/` BookGeometry, ShelfLayout, CarouselModel (§3.2–3.4)
-- T1.7: `Search/` TextFolding, Transliterator (BG streamlined), LibrarySearch, TravelPlanner (§3.8)
-- T1.8: OpenLibraryProvider + recorded fixtures in `src/LibraryDisplay.Core.Tests/Fixtures/`
-- T1.9: GoogleBooksProvider, MetadataAggregator, rate gate + retry
-- T1.10: `Ipc/` contracts + PipeNames; update `.10x/status.md`, `.10x/handoff.md`, sde decision log; commit
+- M6 PR2: T6.1 QA pass: `dotnet test`, all screenshot scenarios reviewed, idle CPU/GPU/RAM with `tools/spike/measure-idle.ps1` (window + wallpaper), exported-exe smoke on demo data (`tools/package.ps1`, SQLite native DLL, tray, hotkey, pipe) → QA report `.10x/decisions/qa/library-display.md` with a manual checklist for the user
+- User checklist (outside the project folder, user runs it): install `LibraryDisplaySetup-*.exe`, Start menu Display + Manager shortcuts, reboot with Start with Windows on, lock-screen pause, uninstall keeps the library, Defender reaction to the wallpaper watchdog
+- T6.4 runbook (logs, backup restore, wallpaper stuck → `tools/restore-wallpaper.ps1`) + release notes, after the user's checkpoint verdicts
+- Covers: pick the book whose front faces open space (right-aligned shelves) in `LibraryScene.RefreshCoversAsync`
 ## Later
-- M2 static scene, M3 interaction, M4 manager, M5 desktop integration, M6 verify + package (see EM task list)
+- Optional: draw above Wallpaper Engine on the same monitor (layered window) if the user wants both
+- Watchdog: replace WMI + hidden `powershell -EncodedCommand` with a small helper if antivirus flags it (security review #3)
+- M3 polish candidates: settle bounce on arrival (spec §3.8, skipped), held book a bit large/bright under Midnight key light, hover glow subtle
+- Tech debt from M1: re-record Google fixtures with a real key; case-insensitive genre-name duplicate check in Manager; optional `ъ`→`u` search alternative
+- Ember mood very orange (`game/scripts/Scene/MoodController.cs`)
+- Thumbnail textures reported as leaked at exit in screenshot runs (`ThumbnailLoader` cache never freed); harmless, tidy up
+## Future: visual quality (user, 2026-12-06; after the main parts are done, not now)
+- Book meshes: gaps between panels; one side of the cover is see-through when looking around (missing/back-facing faces); cover, spine and page block don't meet exactly (`game/scripts/Scene/BookMeshFactory.cs`, `MeshBuilder.cs`)
+- Back covers: real books have one; give the back face its own texture (back cover image or a plain/blurb design) instead of plain cloth
+- Spine text: vary the typography per book like real spines (serif/sans/display, weights) instead of one default font; needs Cyrillic-capable fonts (ties to the OFL fonts decision; `FontLibrary.cs`, `CanvasBaker.cs`)
+- Bookcase: looks jagged and low quality; model a better one in Blender (Blender MCP available) and import it (e.g. glTF in `game/assets/models/`) instead of the procedural `BookcaseNode`
+- Decorations: same Blender quality pass; more variations per type; toggle each type in Settings (today only one `ShowDecorations` switch; `DecorationModels.cs`)
 ## Blocked / needs decision
-- User's free Google Books API key needed before T1.9 live checks / T4.2
+- User: M4/M5 checkpoint verdict (Manager with real EN + BG books; wallpaper mode, tray, pausing, see-through)
+- User: OK to download Sofia Sans + PT Serif (SIL OFL) into `game/assets/fonts/`
+- User's free Google Books API key (Settings page field; Open Library only until then)
+- User: promote `dev` → `main` (main still at T1.1; v0.5.0 was released from `dev`)
 ## Done (last session)
-- M0: toolchain install, scaffold, all spikes passed, ADR-005
+- Council (Claude + Antigravity) on "next step": M6 in two PRs; plan in `.council/PLAN-m6-security-cleanup.md` (git-ignored)
+- T6.2 security review → `.10x/decisions/security/library-display.md`; fixes: pre-decode image size check (Core `Editing/ImageHeader`, `CoverRules.CheckHeader`, used by `ImageImport`), cover file name guard (`AppPaths.CoverPath`)
+- Removed the M0 spike harness (`SpikeRunner`, `spike.tscn`, `--spike`, `MouseForwarder.CapturedCount`); `tools/spike/*.ps1` kept as QA helpers
+- 663 tests green (1 explicit skip); Godot build 0 warnings; screenshots idle, manager-search-en/bg, manager-editions-hc OK
+- Earlier (PR #6, v0.5.0): M5 tray, pausing, see-through, start with Windows, export + Inno Setup installer

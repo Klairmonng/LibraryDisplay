@@ -35,6 +35,38 @@ public sealed class AppPathsTests
         Assert.Throws<ArgumentException>(() => new AppPaths("  "));
     }
 
+    [Theory]
+    [InlineData("12-20261206101500123.jpg")]
+    [InlineData("корица на Под игото.jpg")]
+    public void CoverPath_PlainName_InsideCoversFolder(string name)
+    {
+        var paths = new AppPaths(Path.Combine(Path.GetTempPath(), "ld-tests"));
+
+        Assert.Equal(Path.Combine(paths.Covers, name), paths.CoverPath(name));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData(".")]
+    [InlineData("..")]
+    [InlineData(" ... ")]
+    [InlineData(@"..\settings.json")]
+    [InlineData("../library.db")]
+    [InlineData(@"sub\12.jpg")]
+    [InlineData(@"C:\Windows\win.ini")]
+    [InlineData("C:12.jpg")]
+    [InlineData(@"\\server\share\12.jpg")]
+    [InlineData("12.jpg:hidden")]
+    [InlineData("12?.jpg")]
+    public void CoverPath_UnsafeName_Null(string? name)
+    {
+        var paths = new AppPaths(Path.Combine(Path.GetTempPath(), "ld-tests"));
+
+        Assert.Null(paths.CoverPath(name));
+    }
+
     [Fact]
     public void Root_CyrillicPath_IsPreserved()
     {

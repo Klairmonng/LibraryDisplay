@@ -16,7 +16,7 @@ public enum ForwardedMouseKind
     Wheel,
 }
 
-/// <summary>A mouse event captured over the desktop, in pixels local to the wallpaper monitor.</summary>
+/// <summary>A mouse event captured over the desktop, in physical pixels local to the wallpaper monitor.</summary>
 public readonly record struct ForwardedMouseEvent(ForwardedMouseKind Kind, int X, int Y, int WheelDelta);
 
 /// <summary>
@@ -35,7 +35,6 @@ public sealed unsafe class MouseForwarder : IDisposable
     private uint _threadId;
     private nint _hook;
 
-    public int CapturedCount { get; private set; }
     public string LastError { get; private set; } = string.Empty;
 
     /// <summary>Starts the hook thread. <paramref name="ownWindow"/> is excluded (it receives input itself).</summary>
@@ -84,6 +83,7 @@ public sealed unsafe class MouseForwarder : IDisposable
     private void HookThread()
     {
         _threadId = Kernel32.GetCurrentThreadId();
+        User32.SetThreadDpiAwarenessContext(User32.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); // hook points are physical
         _hook = User32.SetWindowsHookEx(User32.WH_MOUSE_LL, &HookProc, Kernel32.GetModuleHandle(null), 0);
         if (_hook == 0)
         {
@@ -151,7 +151,6 @@ public sealed unsafe class MouseForwarder : IDisposable
 
         var wheel = kind == ForwardedMouseKind.Wheel ? (short)(info.MouseData >> 16) : 0;
         _queue.Enqueue(new ForwardedMouseEvent(kind, info.Pt.X - _monitor.Left, info.Pt.Y - _monitor.Top, wheel));
-        CapturedCount++;
     }
 
     private bool IsDesktopShellAt(POINT point)

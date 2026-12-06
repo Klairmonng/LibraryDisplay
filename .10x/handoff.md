@@ -1,21 +1,29 @@
 # Handoff
 
-**From:** SDE (Phase 4, M0 spikes) — 2026-12-04
-**To:** SDE (Phase 4, M1 Core)
+**From:** Security + SDE (Phase 5, M6 Verify) — 2026-12-06
+**To:** QA (T6.1 QA pass), then SDE/Tech writer (T6.4)
 **Feature slug:** `library-display`
 
 ## State
-- M0 done: all spikes pass on the user's machine (details + evidence: `decisions/sde/library-display.md`).
-- Target framework is net10.0 (ADR-005). Tests: `dotnet test --solution LibraryDisplay.sln` (Microsoft Testing Platform).
-- Reusable desktop interop already in `game/scripts/Desktop/` (WallpaperHost, MouseForwarder, ForegroundHelper,
-  DesktopWallpaperReader). Spike harness (`SpikeRunner`, `spike.tscn`) is temporary.
+- M0–M5 merged into `dev` (PR #1–#6); v0.5.0 released (Inno Setup per-user installer).
+- T6.2 security review done: `decisions/security/library-display.md`. Fixed: pre-decode image size check
+  (`Core/Editing/ImageHeader`, `CoverRules.CheckHeader`), cover file name guard (`AppPaths.CoverPath`).
+  Accepted: watchdog AV heuristic risk, unsigned installer, http cover addresses, same-user pipe hold.
+- M0 spike harness removed; `tools/spike/*.ps1` kept as QA helpers.
+- 663 Core tests green (1 explicit skip); Godot build 0 warnings.
 
-## Next: M1 Core (T1.1 → T1.10), engine-free, test-first
-Order: T1.1 model/settings → T1.2 storage → T1.3 parsers/normaliser → T1.4 summary/genre → T1.5 colour →
-T1.6 geometry/layout → T1.7 search/transliteration/travel → T1.8 Open Library (record fixtures) →
-T1.9 Google Books (hand-built fixtures until the user provides a key) + aggregator → T1.10 IPC.
+## Next: T6.1 QA pass (PR2)
+- Run every screenshot scenario (`.\tools\screenshots.ps1`) and review the contact sheet.
+- Idle cost with `tools/spike/measure-idle.ps1` (window and wallpaper mode; target ≈ 0 % CPU/GPU, ~200 MB).
+- Exported build smoke test from `dist\` (`tools/package.ps1`): SQLite native DLL, tray, hotkey, pipe, Manager launch.
+- Write `decisions/qa/library-display.md` with results and a manual checklist for the user.
 
-## Carry-forward findings
-- See-through: 2D CanvasLayer UI invisible in transparent windows → design in-scene UI as 3D (affects T2.6/T3.3/T3.4/T5.4).
-- Pop-up appears in the taskbar → tool-window style in T5.6.
-- Cap `max_fps = 60` while animating (spec §6.2).
+## Waiting on the user
+1. M4/M5 checkpoint verdict (Manager with real EN + BG books; wallpaper mode, tray, pausing, see-through).
+2. Manual checklist outside the project folder: install, Start menu shortcuts, reboot with Start with Windows,
+   lock-screen pause, uninstall keeps the library, Defender reaction to the watchdog.
+3. OK to download Sofia Sans + PT Serif (SIL OFL); Google Books key; `dev` → `main` promotion.
+
+## Parked (user, after the main parts)
+- Visual quality: book mesh seams/see-through cover side, back covers, varied spine fonts, Blender-made bookcase and
+  decorations, per-type decoration toggles (root `todo.md` → Future).

@@ -20,8 +20,9 @@ public sealed unsafe class WallpaperHost
 {
     private const uint SpawnWorkerWMessage = 0x052C;
 
-    // EnumWindows callback state. Embedding is a rare, main-thread-only operation.
+    // EnumWindows / EnumChildWindows callback state. Embedding is a rare, main-thread-only operation.
     private static nint s_foundWorkerW;
+    private static List<nint>? s_children;
 
     private nint _window;
     private nint _originalStyle;
@@ -30,9 +31,10 @@ public sealed unsafe class WallpaperHost
     public ShellLayout Layout { get; private set; }
     public bool IsEmbedded => _window != 0 && Parent != 0;
 
-    /// <summary>Embeds <paramref name="window"/> behind the icons, covering <paramref name="monitorScreenRect"/>.</summary>
+    /// <summary>Embeds <paramref name="window"/> behind the icons, covering <paramref name="monitorScreenRect"/> (physical pixels).</summary>
     public bool TryEmbed(nint window, RECT monitorScreenRect, out string error)
     {
+        using var physical = PhysicalPixels.Begin();
         error = string.Empty;
         var progman = User32.FindWindow("Progman", null);
         if (progman == 0)
@@ -73,6 +75,7 @@ public sealed unsafe class WallpaperHost
     /// <summary>Moves the embedded window to a monitor rectangle given in screen coordinates.</summary>
     public bool Reposition(RECT monitorScreenRect, out string error)
     {
+        using var physical = PhysicalPixels.Begin();
         error = string.Empty;
         if (!IsEmbedded)
         {
@@ -90,6 +93,50 @@ public sealed unsafe class WallpaperHost
         }
 
         return ok;
+    }
+
+    /// <summary>
+    /// Other apps' visible windows in the same desktop layer over <paramref name="monitorScreenRect"/> (physical
+    /// pixels), e.g. Wallpaper Engine. Their layered/DirectComposition windows are composed above ours whatever the
+    /// z-order, so the library would flash and vanish behind them.
+    /// </summary>
+    public IReadOnlyList<(string Class, uint ProcessId)> FindCompetitors(RECT monitorScreenRect)
+    {
+        if (!IsEmbedded)
+        {
+            return [];
+        }
+
+        using var physical = PhysicalPixels.Begin();
+        User32.GetWindowThreadProcessId(_window, out var ownProcess);
+        s_children = [];
+        try
+        {
+            User32.EnumChildWindows(Parent, &EnumChild, 0);
+            var found = new List<(string, uint)>();
+            foreach (var child in s_children)
+            {
+                if (child == _window || User32.GetParent(child) != Parent || !User32.IsWindowVisible(child)
+                    || !User32.GetWindowRect(child, out var r))
+                {
+                    continue;
+                }
+
+                User32.GetWindowThreadProcessId(child, out var process);
+                var overlaps = r.Left < monitorScreenRect.Right && monitorScreenRect.Left < r.Right
+                    && r.Top < monitorScreenRect.Bottom && monitorScreenRect.Top < r.Bottom;
+                if (process != ownProcess && overlaps)
+                {
+                    found.Add((User32.ClassNameOf(child), process));
+                }
+            }
+
+            return found;
+        }
+        finally
+        {
+            s_children = null;
+        }
     }
 
     /// <summary>Un-parents the window and asks Windows to repaint the normal wallpaper.</summary>
@@ -134,6 +181,13 @@ public sealed unsafe class WallpaperHost
         s_foundWorkerW = 0;
         User32.EnumWindows(&EnumTopLevel, 0);
         return s_foundWorkerW != 0 ? (s_foundWorkerW, ShellLayout.TopLevelWorkerW) : (0, ShellLayout.None);
+    }
+
+    [System.Runtime.InteropServices.UnmanagedCallersOnly]
+    private static int EnumChild(nint child, nint lParam)
+    {
+        s_children?.Add(child);
+        return 1;
     }
 
     [System.Runtime.InteropServices.UnmanagedCallersOnly]

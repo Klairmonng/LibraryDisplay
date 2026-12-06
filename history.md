@@ -1,6 +1,95 @@
 # History
 (newest first)
 
+## 2026-12-06: Next step = M6; T6.2 security review and fixes, spike harness removed
+- Did: council with Antigravity on "what's next" → M6 in two PRs (PR1 security + cleanup, PR2 QA); plan `.council/PLAN-m6-security-cleanup.md` (`.council/` now git-ignored).
+- Did: Core `Editing/ImageHeader.cs` (PNG IHDR, JPEG SOFn walk, WebP VP8/VP8L/VP8X) + `CoverRules.CheckHeader`/`DamagedMessage`; `ImageImport.Decode` checks before decoding; 7 image fixtures written by Godot's encoders in `Core.Tests/Fixtures/Images/`.
+- Did: `AppPaths.CoverPath` (plain names only) used by `LibraryEditor` and `CoverTextureCache`.
+- Did: removed `SpikeRunner`, `spike.tscn`, `AppMode.Spike`, `MouseForwarder.CapturedCount`; `tools/spike/*.ps1` kept.
+- Did: security report `.10x/decisions/security/library-display.md` (reviewed by Antigravity); user's future visual-quality notes in todo.md. 663 tests.
+- Decided: no SSRF private-IP blocking for pasted cover addresses (no server; LAN covers legit). Watchdog AV risk accepted until reported.
+- Decided: installer install/reboot/lock tests go on the user's checklist (outside the project folder).
+- Learned: image size was only checked after a full Godot decode; thumbnails never; a 10 MB file can declare gigabytes of pixels.
+- Learned: `tools/screenshots.ps1` manager scenarios hit live Open Library: a cheap end-to-end check of thumbnail decoding.
+
+## 2026-12-05: M5 desktop integration and installer (PR #6, v0.5.0)
+- Did: Core `PauseRules`, `WallpaperFit`, `StartupRegistration`, `AppArguments.ManagerArguments` (613 tests); Godot `TrayMenu`, `PauseController`, `BackdropController` see-through (window alpha / drawn Windows wallpaper), start-with-Windows sync. Commits 05117ad, 7ad12f6.
+- Did: `game/export_presets.cfg`, `tools/package.ps1 [-Install|-Installer]`, `tools/make-icon.ps1`, `installer/LibraryDisplay.iss` (per-user Inno Setup). Commits 4fcf156, 2522762; release v0.5.0.
+- Not verified hands-on then: lock-screen pause, reboot with Start with Windows, installed shortcuts.
+
+## 2026-12-05: Docs, wallpaper mode, global hotkey, restore watchdog
+- Did: README + `docs/{setup,google-books-key,commands}.md`. Commit 6c42457.
+- Did: wallpaper mode in the Display: Core `Infrastructure/DisplayPlacement.cs` (`--windowed` > `--wallpaper` > Settings mode), `Desktop/WallpaperSession.cs` (embed, mouse replay, Ctrl+C), `Desktop/Native/PhysicalPixels.cs`, `Bootstrap.PlaceAsync`; `tools/restore-wallpaper.ps1`. Commits 17fd27e, f011c86.
+- Did: global find-a-book hotkey: Core `Infrastructure/Hotkey.cs` (+tests), `Desktop/HotkeyService.cs`, `App/SearchHotkey.cs`, `SearchPopup.SetDesktopMode`. Commit 64f6a45.
+- Did: `Desktop/WallpaperWatchdog.cs`, hidden WMI-created watcher that repaints the wallpaper when the Display exits. Commit e2a1a4c.
+- Decided: physical pixels for all desktop interop because Godot is system-DPI-aware and this PC mixes 200 % and 100 % monitors.
+- Decided: in wallpaper mode the search pop-up is non-transient + always-on-top and gets the foreground via `ForegroundHelper`.
+- Tried, didn't work: first embed landed off-screen at (7680,1178 3840x2160), the DPI-virtualised rect.
+- Tried, didn't work: Ctrl+C clean-exit handler never runs: Godot's `_console.exe` puts Godot in a kill-on-close job object (strings show CreateJobObject/AssignProcessToJobObject).
+- Learned: Wallpaper Engine (`WPEDesktopDX11Window`, layered + NOREDIRECTIONBITMAP) in the same WorkerW is composed above our non-layered child whatever the z-order: the library flashes then vanishes.
+- Learned: the console exe spawns the real Godot exe as a child; probe the child PID for windows.
+
+## 2026-12-05: M4 Manager built (T4.1–T4.7)
+- Did: Core `src/LibraryDisplay.Core/Editing/{BookDraft,CoverChoices,CoverRules,CoverDownloader,LibraryFilter,GenreRules,LibraryEditor}.cs`, `Ipc/{PipeClient,PipeServer}.cs`, `GenresChangedMessage`; 557 tests.
+- Did: Godot `game/scripts/Manager/*` (ManagerRoot, Search/FormatEdition/Confirm/LibraryList/Genres/Settings pages, ImageImport, ThumbnailLoader, Ui, ManagerTheme), `App/DisplayLink.cs`, `Desktop/{MonitorList,ManagerInstance}.cs`, `Tools/ManagerScreenshotRunner.cs`. Commits 4fa86ad, d172812, f35ae4d + polish.
+- Decided: one ConfirmPage for catalogue add, manual entry and edit, so validation and cover handling exist once.
+- Decided: Display queues pipe messages and applies them only when idle (no book out, trip, drag or search); mood changes apply in place, other changes rebuild on the current genre (new book: its genre).
+- Decided: cover grid ranks the work's own title + preferred language first (Cyrillic title → bg), so "O Hobbit"/"Der Hobbit" sink.
+- Tried, didn't work: OptionButton item id -1 for "All…" → Godot treats -1 as auto-assign; sentinel 1000.
+- Learned: `PipeClient` must treat IOException ("pipe is being closed") as not delivered; tests wait on a `connected` task instead of timing.
+- Learned: `dotnet test --nologo` fails under Microsoft Testing Platform.
+
+## 2026-12-05: M3 interaction, search and travel built
+- Did: Core `src/LibraryDisplay.Core/Interaction/{InteractionMachine,InspectTurn,SummaryPage}.cs` + `Core.Tests/Interaction/InteractionTests.cs` (479 tests).
+- Did: Godot `game/scripts/Interaction/{InteractionController,TravelDirector}.cs`, `Search/SearchPopup.cs`, `Scene/{OutlineGlow,PageRenderer}.cs`; hooks in `LibraryScene` (hover, inspect press, search, travel), `CarouselRig` (Locked, ShowHeight, SetTravelX/FinishTravel, HudHalfExtents), `BookNode` (glow, hinge, page), `HudButton` (SetText, BottomRight/Free).
+- Did: 10 new screenshot scenarios (hover … travel-arrive); PR #3 into dev. Commits 1fda9dc, d0581b9, + fix commit.
+- Decided: poses are a pure function of one progress value, so put back = pull-out reversed from wherever the book is (incl. turned/open).
+- Decided: summary page and endpaper unshaded, because the held book faces the key light head-on and lit cream went blown white.
+- Decided: dimming = a translucent quad on the camera just in front of the shelves (held book stays undimmed); carousel HUD hidden while a book is out (`Rig.Locked`).
+- Decided (user): far search trips no longer collapse bookcases into slivers ("mushed accordion"); `TravelKind.Rush` = 1.0 s ease-in-out camera sweep, bookcases keep their size; spec §3.8 amended.
+- Decided: global.json `10.0.100` + latestFeature, because this machine only has SDK 10.0.201.
+- Tried, didn't work: popup `AlwaysOnTop` + `Transient` → Godot error "on top can't become transient"; kept Transient (owned, no taskbar button).
+- Tried, didn't work: ItemList with "\n" item text rendered on one line → custom PanelContainer rows.
+- Learned: soft-cover body +X face and hardcover page-block +X were omitted → open books were see-through; now rendered (audiobook tray uses Device material).
+- Learned: `screenshots.ps1` under `$ErrorActionPreference=Stop` died on any Godot stderr line → Continue around the call.
+- Learned: this machine (Windows 10 Education, RTX 4060 Ti) needed Godot via `winget install GodotEngine.GodotEngine.Mono --version 4.7.2`; same path as CLAUDE.md.
+
+## 2026-12-04: M2 checkpoint feedback implemented (T2.9–T2.12)
+- Did: Core `ShelfLayout.Spread/Arrange`, `ManualArrangement`, `DecorationPlanner` (`Layout/Decorations.cs`), migration v2 + `Storage/ShelfOrderRepository.cs`, `ShelfAt`/`UnitAt`/`InsertionIndex`; 456 tests. Commits `feac9fa`, `4a359a0`, `50d2fbe`.
+- Did: scene `DecorationModels.cs`, `HudButton.cs`, focus view in `CarouselRig.cs`, picking/drag/relayout in `LibraryScene.cs`, bigger spine text in `SpineCanvas.cs` (cache v2); scenarios focus, focus-low, click-focus, drag-hold, drag. Commits `4387b87`, `1bce6a7`.
+- Decided: pick books by ray ∩ spine plane + Core rules, not a collider per book, because it is cheaper and keeps rules in Core.
+- Decided: drop = freeze on-screen arrangement (`FromPlacements`) → `Move` → `SaveGenre`, so rainbow and manual genres use one path.
+- Decided: brick figures built on the real 8 mm grid, shown 1.5× (Core footprints 80/80/80/105 mm), because real scale read as specks.
+- Tried, didn't work: lamp OmniLight lit shelves above/below through boards → short SpotLight3D pointing down. Lit shade material washed to white → unshaded warm shade.
+- Learned: `screenshots.ps1` with `[string[]]` bound only the first name → `ValueFromRemainingArguments`.
+- Learned: drag scenarios write a manual order → own data root `%TEMP%\LibraryDisplay-screenshots\drag`, reset at start.
+- Learned: Display writes to `shelf_positions` bump `change_count`; a future change watcher must ignore its own writes.
+
+## 2026-12-04: M2 static 3D scene built, checkpoint pending
+- Did: merged PR #1 (M1) into `dev`; branch `feature/m2-scene`. Commits `40157aa` (Core: DemoLibrary, AppArguments, TextContrast, BookcaseUnitSpec heights; 414 tests), `7a2875d` (Godot scene), `6f4a407` (.10x state).
+- Did: `game/scripts/App/*` (Bootstrap routing, AppServices, FileLogSink), `game/scripts/Scene/*` (procedural bookcase, 5 book formats with hinged covers, spine baking + PNG cache, generated covers, carousel glide + arrows/wheel/keys/sign clicks via own ray-cast, moods + vignette), `Tools/ScreenshotRunner.cs`, `tools/screenshots.ps1`.
+- Decided: frame the whole 1.7 m unit + sign (neighbours ~60 % visible, not 15 %), because 15 % would crop the bookcase at 16:9.
+- Decided: Windows fonts (Segoe UI/Georgia) until the user OKs downloading Sofia Sans/PT Serif; `FontLibrary` picks bundled files from `game/assets/fonts/` automatically.
+- Decided: covers only on shelf-end books in centred unit ±1 (released when far), to keep VRAM low.
+- Tried, didn't work: `ShadowToOpacity` shadow-catcher floor shows nothing in Compatibility → soft contact-shadow quads.
+- Tried, didn't work: `CanvasBaker` restoring low-processor mode from project settings hung screenshot mode (no frames drawn) → restore the previous value.
+- Learned: `[InlineData(new[]{...})]` is CS0182 → `params string[]` with constant args.
+- Learned: first start bakes 62 spines ≈ 4 s, warm start ≈ 0.4 s; Cyrillic spines render without tofu; dev runs report .NET 11 runtime (roll-forward).
+- Learned: Pillow not installed; contact sheets via PowerShell System.Drawing.
+- Open: genres with ~11 books leave a 5-shelf unit mostly empty (looks bare); Ember mood very orange.
+
+## 2026-12-04: M1 Core library built and tested
+- Did: pushed repo to private GitHub `Klairmonng/libraryDisplay`; branches `main` ← `dev` ← `feature/m1-core` (user's rule: feature branches off dev).
+- Did: all of M1 (T1.1–T1.10) in `src/LibraryDisplay.Core/{Domain,Colors,Settings,Storage,Metadata,Layout,Search,Ipc}`; 390 tests green; Godot project still builds.
+- Decided: `meta.change_count` table + triggers so backups only run when data changed; trigger protects the Other genre, because mtime checks are unreliable with WAL.
+- Decided: Google Books volume = work = edition, format unknown; Cyrillic queries list Google first, because Google covers Bulgarian books better.
+- Tried, didn't work: `Utf8JsonReader`+`ParseValue` for IPC accepted trailing junk → use `JsonDocument.Parse` on the whole line.
+- Tried, didn't work: backup names sorted with extension (`-1.db` < `.db`) → sort by name without extension.
+- Learned: Open Library lists sizes in any order (`22.86 x 1.83 x 15.24 centimeters`) → DimensionParser sorts numbers.
+- Learned: OL `/isbn/` can redirect to an unrelated imported record for unknown ISBNs → verify ISBN match. OL editions have author keys, not names.
+- Learned: live tests via xunit v3 `Explicit = true`; run with `-- --explicit only`.
+- Learned: CA1826/CA1000/CA1834 analyzers are errors in Core (TreatWarningsAsErrors).
+
 ## 2026-12-04: M0 spikes done, M1 Core started
 - Did: spec, ADR-001..005, role decisions in `.10x/`; scaffold (sln, global.json, Core, Tests, `game/`); M0 spikes in `game/scripts/Desktop/*`, `game/scripts/Spikes/SpikeRunner.cs`, `tools/spike/*.ps1`. Committed (eecfb42).
 - Did (uncommitted): `src/LibraryDisplay.Core/Domain/{Book,BookFormat,BookSource,Rgb,Dimensions,Genre}.cs`; ProtectedData 11.0.0 added to Core csproj; empty Core/Test subfolders.

@@ -24,6 +24,16 @@ public struct RECT
 }
 
 [StructLayout(LayoutKind.Sequential)]
+public unsafe struct MONITORINFOEXW
+{
+    public uint Size;
+    public RECT Monitor;
+    public RECT Work;
+    public uint Flags;
+    public fixed char Device[32];
+}
+
+[StructLayout(LayoutKind.Sequential)]
 public struct MSLLHOOKSTRUCT
 {
     public POINT Pt;
@@ -90,6 +100,12 @@ internal static unsafe partial class User32
     [LibraryImport(Dll)]
     public static partial nint GetParent(nint hwnd);
 
+    /// <summary>DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2: physical pixels on every monitor.</summary>
+    public const nint DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4;
+
+    [LibraryImport(Dll)]
+    public static partial nint SetThreadDpiAwarenessContext(nint context);
+
     [LibraryImport(Dll, EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
     public static partial nint GetWindowLongPtr(nint hwnd, int index);
 
@@ -148,12 +164,63 @@ internal static unsafe partial class User32
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool IsWindow(nint hwnd);
 
+    [LibraryImport(Dll)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool IsWindowVisible(nint hwnd);
+
+    public const uint WM_HOTKEY = 0x0312;
+    public const uint MOD_NOREPEAT = 0x4000;
+
+    [LibraryImport(Dll, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool RegisterHotKey(nint hwnd, int id, uint modifiers, uint vk);
+
+    [LibraryImport(Dll, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool UnregisterHotKey(nint hwnd, int id);
+
+    [LibraryImport(Dll, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetWindowRect(nint hwnd, out RECT rect);
+
+    [LibraryImport(Dll)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool EnumChildWindows(nint parent, delegate* unmanaged<nint, nint, int> callback, nint lParam);
+
     [LibraryImport(Dll, EntryPoint = "SystemParametersInfoW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool SystemParametersInfo(uint action, uint param, char* value, uint winIni);
 
+    public const uint MONITORINFOF_PRIMARY = 0x1;
+
+    [LibraryImport(Dll)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool EnumDisplayMonitors(nint hdc, nint clip, delegate* unmanaged<nint, nint, RECT*, nint, int> callback, nint data);
+
+    [LibraryImport(Dll, EntryPoint = "GetMonitorInfoW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetMonitorInfo(nint monitor, MONITORINFOEXW* info);
+
     [LibraryImport(Dll, EntryPoint = "keybd_event")]
     public static partial void KeybdEvent(byte vk, byte scan, uint flags, nuint extraInfo);
+
+    public const uint DESKTOP_READOBJECTS = 0x0001;
+    public const int UOI_NAME = 2;
+
+    [LibraryImport(Dll, SetLastError = true)]
+    public static partial nint OpenInputDesktop(uint flags, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint desiredAccess);
+
+    [LibraryImport(Dll)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool CloseDesktop(nint desktop);
+
+    [LibraryImport(Dll, EntryPoint = "GetUserObjectInformationW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetUserObjectInformation(nint handle, int index, char* info, uint length, out uint needed);
+
+    [LibraryImport(Dll)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool IsIconic(nint hwnd);
 
     /// <summary>Class name of a window, or an empty string.</summary>
     public static string ClassNameOf(nint hwnd)
@@ -169,8 +236,33 @@ internal static unsafe partial class User32
     }
 }
 
+[StructLayout(LayoutKind.Sequential)]
+public struct SYSTEM_POWER_STATUS
+{
+    /// <summary>0 = on battery, 1 = on AC, 255 = unknown.</summary>
+    public byte ACLineStatus;
+    public byte BatteryFlag;
+    public byte BatteryLifePercent;
+    public byte SystemStatusFlag;
+    public uint BatteryLifeTime;
+    public uint BatteryFullLifeTime;
+}
+
+internal static partial class Shell32
+{
+    /// <summary>QUERY_USER_NOTIFICATION_STATE: 1 = not present (locked, screen saver, other user).</summary>
+    public const int QUNS_NOT_PRESENT = 1;
+
+    [LibraryImport("shell32.dll")]
+    public static partial int SHQueryUserNotificationState(out int state);
+}
+
 internal static partial class Kernel32
 {
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS status);
+
     [LibraryImport("kernel32.dll")]
     public static partial uint GetCurrentThreadId();
 
