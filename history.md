@@ -1,6 +1,20 @@
 # History
 (newest first)
 
+## 2026-12-06: M6 follow-up: D3 memory, D5–D7, Manager leaks
+- Did: D3 Display memory 347–376 → 276–287 MB dev build, 260–268 MB exported (budget 300 MB): decoration primitive meshes freed after copying (`Scene/DecorationModels.cs`, ~50 MB); `using var` for temporary `Image`s (`SpineBaker`, `CoverTextureCache`, `CanvasBaker`, `PageRenderer`, `ProceduralTextures`, `TrayMenu`, `WallpaperImageLoader`); wallpaper texture without mipmaps, freed on leave/exit (`BackdropController`); summary page texture/material freed on put back (`BookNode`, `InteractionController`); one genre-sign font size (`GenreSign`); `App/MemoryReport.cs` logs memory after each scene build.
+- Did: covers only on the book whose front faces open space: Core `ShelfLayout.FrontCoverFacingOpenSpace` (+7 tests) used by `LibraryScene.RefreshCoversAsync`. The old pick filtered before grouping, so every settle covered one more book per shelf. Idle textures 70 → 64 MB.
+- Did: D5 ISBN author from the edition's `authors[].key` (max 5 lookups) or the work (`OpenLibraryProvider.cs`, 6 fixture tests); D6 `travel` shot at `TravelPlanner.RushSeconds / 2`; D7 `tools/screenshots.ps1` stops with "No screenshots made (failed: …)" and exit 1 at 0 PNGs.
+- Did: Manager exit leaks: `ThumbnailLoader` is `IDisposable`, `ManagerContext.Dispose` calls it, `ManagerRoot.FreeDetachedPages` frees pages out of the tree. Before: 31 GL textures, 500 ObjectDB instances leaked at exit; after: none.
+- Did: QA report §7, `.10x/status.md`, `.10x/handoff.md`. 693 tests (1 explicit skip), Godot build 0 warnings. Antigravity reviewed the whole diff: no blocking findings.
+- Decided: `ThumbnailLoader._gate` is not disposed, because in-flight loads still release it (disposing it needed swallowed ObjectDisposedExceptions) and a SemaphoreSlim holds no handle unless AvailableWaitHandle is used.
+- Decided: memory figures come from `System.Diagnostics.Process`, not a `GetProcessMemoryInfo` EX2 P/Invoke, because EX2 needs Win10 22H2+ and a throw there would abort the scene build.
+- Tried, didn't work: GC tuning (gen0 size 4 MB, non-concurrent GC): no working-set gain.
+- Learned: a Godot RefCounted wrapper (Image, Mesh, Texture) keeps its native object alive until the GC finalizes it, which may never happen with a small .NET heap.
+- Learned: in `_ExitTree` the children have already left the tree (`IsInsideTree()` is false), so find detached nodes with `GetParent() is null`. `ManagerRoot.Push` detaches the page below without freeing it.
+- Learned: the screenshot runner creates missing output folders; a name Windows rejects (`bad?name`) forces a failed save.
+- Learned: `SourceEncodingTests` misses a single mojibake pair (`В§9` in the `ScreenshotRunner.cs` doc comment).
+
 ## 2026-12-06: M6 T6.1 QA pass + Manager size setting
 - Did: QA report `.10x/decisions/qa/library-display.md` (tests, 44 screenshots, idle cost, exported-build smoke, defects, user checklist).
 - Did: fixed D1: Cyrillic titles in `game/scripts/Tools/ScreenshotRunner.cs` were mojibake since 51816b1, so hover/pull-mid crashed and inspect/open/open-audio rendered no book; missing demo book now throws; guard test `src/LibraryDisplay.Core.Tests/Repository/SourceEncodingTests.cs`.

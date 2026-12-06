@@ -1,21 +1,16 @@
 # Todo
 ## Now
-- Commit this worktree's changes with the user's OK (suggested: `fix(qa): restore Cyrillic screenshot titles; source encoding guard`, `feat(manager): text and button size setting`, `docs(qa): T6.1 QA report and state`); PR into `dev` only if asked
+- Commit this worktree's changes with the user's OK (branch `claude/handoff-0f2d43` = `dev` a8471f5 + changes). Suggested: `fix(display): bring idle memory under budget (D3)` (incl. cover pick, `ShelfLayout` + tests, `MemoryReport`); `fix(metadata): resolve ISBN author without by_statement (D5)`; `fix(manager): free thumbnails and detached pages at exit`; `fix(tools): travel shot mid-rush, stop cleanly at 0 PNGs (D6, D7)`; `docs(qa): follow-up pass and state`. PR into `dev` only if asked
 - User: manual checklist in `.10x/decisions/qa/library-display.md` §6 (installer, tray menu, Start menu shortcuts, Manager size on both monitors, reboot with Start with Windows, lock pause, uninstall keeps library, Defender vs watchdog)
 ## Next
-- D3: Display idle memory 347–376 MB > 300 MB budget (spec §6.2): profile spine/cover textures, decoration meshes, GL share (`game/scripts/Scene/`)
 - T6.4 runbook (logs, backup restore, wallpaper stuck → `tools/restore-wallpaper.ps1`) + release notes, after the user's checkpoint verdicts and checklist
-- D5: Open Library ISBN hit shows "Unknown author" when the edition has no `by_statement` → resolve `authors[].key` or use the work's `author_name` (`src/LibraryDisplay.Core/Metadata/OpenLibraryProvider.cs:157`)
-- Covers: pick the book whose front faces open space (right-aligned shelves) in `LibraryScene.RefreshCoversAsync`
 ## Later
+- `game/scripts/Tools/ScreenshotRunner.cs` doc comment says "spec В§9" (mojibake of §9); `SourceEncodingTests` misses a single pair: widen its pattern and fix the comment
 - Optional: draw above Wallpaper Engine on the same monitor (layered window) if the user wants both
 - Watchdog: replace WMI + hidden `powershell -EncodedCommand` with a small helper if antivirus flags it (security review #3)
 - M3 polish candidates: settle bounce on arrival (spec §3.8, skipped), held book a bit large/bright under Midnight key light, hover glow subtle
 - Tech debt from M1: re-record Google fixtures with a real key; case-insensitive genre-name duplicate check in Manager; optional `ъ`→`u` search alternative
 - Ember mood very orange (`game/scripts/Scene/MoodController.cs`)
-- Thumbnail textures reported as leaked at exit in screenshot runs (`ThumbnailLoader` cache never freed); harmless, tidy up
-- D6: `travel` screenshot waits 0.15 s of the 1 s rush → barely moves; capture ~0.5 s (`game/scripts/Tools/ScreenshotRunner.cs`, travel case)
-- D7: `tools/screenshots.ps1` contact sheet throws "Parameter is not valid" when no PNG was made; skip the sheet when 0 shots
 - O1: Godot window started minimized grows to max height when restored + SetWindowPos'd by another program; recheck only if a user reports a giant window
 ## Future: visual quality (user, 2026-12-06; after the main parts are done, not now)
 - Book meshes: gaps between panels; one side of the cover is see-through when looking around (missing/back-facing faces); cover, spine and page block don't meet exactly (`game/scripts/Scene/BookMeshFactory.cs`, `MeshBuilder.cs`)
@@ -28,7 +23,8 @@
 - User: OK to download Sofia Sans + PT Serif (SIL OFL) into `game/assets/fonts/`
 - User's free Google Books API key (Settings page field; Open Library only until then)
 ## Done (last session)
-- M6 T6.1 QA pass: report `.10x/decisions/qa/library-display.md`; 44 screenshot scenarios OK; idle 0 % CPU/GPU (window, wallpaper, exported); exported build smoke OK (SQLite, wallpaper, hotkey, Manager, pipe, watchdog)
-- Fixed D1 (mojibake titles broke 6 screenshot scenarios since 51816b1) + `SourceEncodingTests`; D4 stale Settings sentence
-- User request: Manager text and button size (Settings → Manager; automatic = Windows scale); 680 tests (1 skip), Godot build 0 warnings
-- Earlier: PR #7 (T6.2 security fixes, spike harness removed) and PR #8 (`dev` → `main`) merged
+- D3 Display memory under budget: 276 MB window / 287 MB wallpaper (dev), 260 / 268 MB exported, was 347–376 MB (QA report §7)
+- Covers only where the front faces open space (`ShelfLayout.FrontCoverFacingOpenSpace`, `LibraryScene.RefreshCoversAsync`)
+- D5 ISBN author resolved (9780261102217 → J.R.R. Tolkien); D6 travel shot mid-rush; D7 screenshot script at 0 PNGs
+- Manager exit leaks gone (`ThumbnailLoader` disposal, `ManagerRoot.FreeDetachedPages`); 693 tests (1 skip), Godot build 0 warnings
+- Earlier: T6.1 QA pass + Manager size setting merged into `dev` (PR #9)

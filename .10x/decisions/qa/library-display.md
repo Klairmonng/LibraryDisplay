@@ -5,7 +5,8 @@
 physical (3840,589). Wallpaper Engine was running on DISPLAY2 throughout.
 
 **Verdict:** ready for the user's manual checklist (below). Two defects fixed in this pass (broken screenshot
-scenarios; Manager unreadable on the 4K monitor), one budget miss open (Display memory), small items in `todo.md`.
+scenarios; Manager unreadable on the 4K monitor). The Display memory miss (D3) and D5–D7 were fixed in a follow-up
+pass (§7); small items in `todo.md`.
 
 ## 1. Automated checks
 
@@ -59,11 +60,11 @@ No "Paused" in the logs during the runs, so these are real idle numbers. An earl
 |---|--------|----------|--------|
 | D1 | Since 51816b1 (2026-12-05) the Cyrillic titles in `game/scripts/Tools/ScreenshotRunner.cs` were saved as Windows-1251 mojibake, so hover and pull-mid crashed and inspect, inspect-turned, open and open-audio silently rendered an idle shelf (a warning only). | Medium (review tooling blind for a day) | **Fixed:** titles restored; a missing demo book now fails the scenario; `SourceEncodingTests` scans `src`, `game`, `tools`, `docs`, `installer`, `.10x` for UTF-8-read-as-1251 text. |
 | D2 | Manager text tiny on the 4K 200 % monitor (user report): Godot runs system-DPI-aware and does not scale its interface, so the Manager drew at 100 % in physical pixels. | High (usability) | **Fixed:** Settings → Manager → Text and button size (Automatic = Windows scale, or 75–300 %), applied live; `ManagerScale` + tests. |
-| D3 | Display memory 347–376 MB working set at idle, over the spec §6.2 budget of 300 MB. | Medium | Open → todo (profile textures: spine atlas, covers, decoration meshes, GL driver share). |
+| D3 | Display memory 347–376 MB working set at idle, over the spec §6.2 budget of 300 MB. | Medium | **Fixed** (§7): 276–287 MB in the dev build, 260–268 MB exported. |
 | D4 | Settings → Desktop note still said see-through, startup and battery pausing "arrive with the desktop integration (M5)". | Low | **Fixed** (sentence removed). |
-| D5 | Open Library ISBN lookup shows "Unknown author" when the edition has no `by_statement` (e.g. 9780261102217); the user must type the author. | Low | Open → todo (resolve `authors[].key` or take the work's `author_name`). |
-| D6 | `travel` screenshot is taken 0.15 s into the 1 s rush, so it shows almost no motion. | Low (tooling) | Open → todo. |
-| D7 | `tools/screenshots.ps1` throws "Parameter is not valid" building the contact sheet when every requested scenario failed (0 PNGs), hiding the "Failed: …" line. | Low (tooling) | Open → todo. |
+| D5 | Open Library ISBN lookup shows "Unknown author" when the edition has no `by_statement` (e.g. 9780261102217); the user must type the author. | Low | **Fixed** (§7): author from the edition's `authors[].key`, else from the work. |
+| D6 | `travel` screenshot is taken 0.15 s into the 1 s rush, so it shows almost no motion. | Low (tooling) | **Fixed** (§7): captured halfway through the rush. |
+| D7 | `tools/screenshots.ps1` throws "Parameter is not valid" building the contact sheet when every requested scenario failed (0 PNGs), hiding the "Failed: …" line. | Low (tooling) | **Fixed** (§7): stops with "No screenshots made (failed: …)", exit code 1. |
 | O1 | A Godot window *started minimized* grows to the maximum height (16 420 / 32 839 px) once restored and moved/resized by another program. Maximize, minimize-restore and resize of a normally started window are fine. Seen only with test-harness launches. | Info | Noted; recheck only if a user reports a giant window. |
 
 ## 6. Manual checklist for the user
@@ -84,3 +85,50 @@ Quit any running Display (tray → Quit) before installing.
 | 8 | Windows Security → Protection history, after step 2 and after tray → Quit. | No alert about `powershell.exe -EncodedCommand` started via WMI (the wallpaper watchdog, security #3). If Defender flags or blocks it, note the alert name: the watchdog then needs the native helper (todo.md → Later). |
 | 9 | End the Display in Task Manager while it is the wallpaper. | About a second later the normal wallpaper is back. If a frame sticks: `.\tools\restore-wallpaper.ps1`. |
 | 10 | Optional: remove the Wallpaper Engine wallpaper from DISPLAY2 (or quit it). | The library becomes visible behind the icons; otherwise Wallpaper Engine covers it (logged warning). |
+
+## 7. Follow-up pass: D3, D5–D7 and Manager exit leaks (2026-12-06)
+
+**Scope:** `dev` at a8471f5 (PR #9) plus this pass, uncommitted. Antigravity reviewed the whole diff: no blocking
+findings.
+
+**D3 causes and fixes.** Found with a new log line after each scene build (`MemoryReport`: working set, commit, Godot
+static, texture and buffer memory, .NET heap, object count):
+- Decoration models were built from primitive meshes that were never freed (about 50 MB). They are now freed once their
+  surfaces are copied.
+- Temporary Godot `Image`s (spine, cover, canvas and page bakes, procedural textures, tray icon, wallpaper) are freed
+  right after use. This is native memory the .NET garbage collector does not see.
+- The see-through wallpaper texture has no mipmaps (it is drawn 1:1) and is freed when the backdrop leaves wallpaper
+  mode or exits.
+- The summary page texture and material are freed on put back, so repeated open and put back no longer grows memory.
+- Genre signs use one font size and shrink only for long names. Fitting by trial made a glyph atlas per size tried.
+- Covers: only the book whose front cover faces open space gets a cover texture; right-aligned and full shelves get
+  none (`ShelfLayout.FrontCoverFacingOpenSpace`). The old pick also gave one more book per shelf a cover on every
+  settle. Idle textures 70 → 64 MB.
+
+| Run (64-book demo; 25 s warm-up, 30 s sample) | Working set | Before (§3) |
+|-----------------------------------------------|-------------|-------------|
+| Dev, `--demo --windowed` | 276 MB (CPU 0.00 %) | 347 MB |
+| Dev, `--demo --wallpaper` | 287 MB, max 294 MB (CPU 0.01 %) | 376 MB |
+| Exported exe, window / wallpaper (built before the cover change) | 260 / 268 MB | – / 374 MB |
+| `multi` screenshot, 282 books, after the scene build | 289 MB | – |
+
+**Under the spec §6.2 budget (300 MB) in every mode.** The exported exe is about 25 MB lighter than the dev build. GPU
+was not re-measured.
+
+**D5.** When an Open Library edition has no `by_statement`, the author comes from the edition's `authors[].key`
+(`/authors/{key}.json`, at most 5 lookups), else from the work's authors. 6 fixture tests, one with a Bulgarian author.
+Live: ISBN 9780261102217 shows "J.R.R. Tolkien" (`manager-isbn`).
+
+**D6.** `travel` is captured halfway through the 1 s rush (`TravelPlanner.RushSeconds / 2`), between units 0 and 8.
+
+**D7.** With no PNG made, `tools/screenshots.ps1` stops with "No screenshots made (failed: …)" and exit code 1 instead
+of the "Parameter is not valid" crash. Tested with a scenario name Godot cannot save (`bad?name`).
+
+**Manager exit leaks (todo item).** The cover thumbnail cache is freed when the Manager closes, and so are pages that
+are out of the tree (pages under the top of the add-flow stack, and the kept search page). `manager-editions-hc`
+before: 31 GL textures, 199 canvas items and 500 ObjectDB instances leaked at exit. After: none.
+
+**Checks.** `dotnet test`: 693 total, 692 passed, 1 skipped (explicit live), 0 failed (+6 D5, +7 cover rule).
+`dotnet build game/LibraryDisplay.csproj`: 0 warnings, 0 errors. Screenshots OK: idle, closeup, focus, focus-low,
+multi, last, travel, travel-arrive, hover, inspect, open, open-kindle, open-audio, click-sign, seethrough-wallpaper,
+manager-isbn, manager-editions-hc, manager-confirm.
