@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Godot;
 using LibraryDisplay.Core.Ipc;
+using LibraryDisplay.Core.Layout;
 using LibraryDisplay.Core.Settings;
 using LibraryDisplay.Core.Storage;
 using LibraryDisplay.Game.Scene;
@@ -104,7 +105,7 @@ public partial class DisplayLink : Node
                 }
 
                 break;
-            case GenresChangedMessage:
+            case GenresChangedMessage or LibraryReloadedMessage:
                 _rebuildPending = true;
                 break;
             case SettingsChangedMessage:
@@ -164,14 +165,22 @@ public partial class DisplayLink : Node
             || (!scene.Interaction.BookOut && !scene.Interaction.Busy && !scene.Travel.Travelling && !scene.Dragging && !scene.SearchBox.Visible);
     }
 
-    /// <summary>Stay on the genre being looked at; for a new book go to its genre.</summary>
+    /// <summary>Stay on the genre being looked at; for a new book go to its genre (or virtual To Be Read).</summary>
     private LibraryOptions OptionsForRebuild()
     {
         var genres = new GenreRepository(AppServices.Database).GetAll();
-        if (_focusBook is { } id && new BookRepository(AppServices.Database).Get(id) is { } book
-            && genres.FirstOrDefault(g => g.Id == book.GenreId) is { } genre)
+        if (_focusBook is { } id && new BookRepository(AppServices.Database).Get(id) is { } book)
         {
-            return new LibraryOptions { StartGenre = genre.Name };
+            var sectionId = ShelfLayout.SectionGenreIdOf(book);
+            if (sectionId == VirtualGenres.ToBeReadGenreId)
+            {
+                return new LibraryOptions { StartToBeRead = true };
+            }
+
+            if (genres.FirstOrDefault(g => g.Id == sectionId) is { } genre)
+            {
+                return new LibraryOptions { StartGenre = genre.Name };
+            }
         }
 
         var scene = _scene();
@@ -181,6 +190,11 @@ public partial class DisplayLink : Node
         }
 
         var unit = scene.Carousel.Units[Math.Clamp(scene.Rig.CurrentUnit, 0, scene.Carousel.Count - 1)];
+        if (unit.GenreId == VirtualGenres.ToBeReadGenreId)
+        {
+            return new LibraryOptions { StartToBeRead = true, StartUnitInGenre = unit.UnitInGenre, Focus = scene.Rig.Focused };
+        }
+
         var current = genres.FirstOrDefault(g => g.Id == unit.GenreId);
         return current is null
             ? new LibraryOptions { StartUnit = scene.Rig.CurrentUnit }

@@ -131,14 +131,74 @@ public sealed class MeshBuilder
 
             var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = data.Vertices.ToArray();
-            arrays[(int)Mesh.ArrayType.Normal] = data.Normals.ToArray();
-            arrays[(int)Mesh.ArrayType.TexUV] = data.Uvs.ToArray();
+            var vertices = data.Vertices.ToArray();
+            var normals = data.Normals.ToArray();
+            var uvs = data.Uvs.ToArray();
+            arrays[(int)Mesh.ArrayType.Vertex] = vertices;
+            arrays[(int)Mesh.ArrayType.Normal] = normals;
+            arrays[(int)Mesh.ArrayType.TexUV] = uvs;
+            arrays[(int)Mesh.ArrayType.Tangent] = ComputeTangents(vertices, normals, uvs);
             mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
             expected++;
         }
 
         return mesh;
+    }
+
+    private static float[] ComputeTangents(Vector3[] vertices, Vector3[] normals, Vector2[] uvs)
+    {
+        var tangents = new float[vertices.Length * 4];
+        for (var i = 0; i + 2 < vertices.Length; i += 3)
+        {
+            var e1 = vertices[i + 1] - vertices[i];
+            var e2 = vertices[i + 2] - vertices[i];
+            var du1 = uvs[i + 1].X - uvs[i].X;
+            var dv1 = uvs[i + 1].Y - uvs[i].Y;
+            var du2 = uvs[i + 2].X - uvs[i].X;
+            var dv2 = uvs[i + 2].Y - uvs[i].Y;
+            var det = (du1 * dv2) - (du2 * dv1);
+
+            Vector3 rawT;
+            Vector3 rawB;
+            if (Mathf.Abs(det) > 1e-8f)
+            {
+                var inv = 1f / det;
+                rawT = ((e1 * dv2) - (e2 * dv1)) * inv;
+                rawB = ((e2 * du1) - (e1 * du2)) * inv;
+            }
+            else
+            {
+                rawT = Vector3.Zero;
+                rawB = Vector3.Zero;
+            }
+
+            for (var k = 0; k < 3; k++)
+            {
+                var idx = i + k;
+                var n = normals[idx];
+                var t = rawT - (n * n.Dot(rawT));
+                float sign;
+                if (t.LengthSquared() > 1e-10f)
+                {
+                    t = t.Normalized();
+                    sign = n.Cross(t).Dot(rawB) < 0f ? -1f : 1f;
+                }
+                else
+                {
+                    var axis = Mathf.Abs(n.Y) < 0.9f ? Vector3.Up : Vector3.Right;
+                    t = axis.Cross(n).Normalized();
+                    sign = 1f;
+                }
+
+                var o = idx * 4;
+                tangents[o] = t.X;
+                tangents[o + 1] = t.Y;
+                tangents[o + 2] = t.Z;
+                tangents[o + 3] = sign;
+            }
+        }
+
+        return tangents;
     }
 
     /// <summary>Face normal and two in-plane axes with t1 × t2 = normal (t2 is "up" on side faces).</summary>

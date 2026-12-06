@@ -14,7 +14,7 @@ namespace LibraryDisplay.Game.Scene;
 public sealed class SpineBaker(CanvasBaker canvas, FontLibrary fonts, Texture2D noise, string cacheDirectory, ILogger log)
 {
     public const float PixelsPerMm = 5f;
-    private const int Version = 2;
+    private const int Version = 3;
 
     public int CacheHits { get; private set; }
     public int Baked { get; private set; }
@@ -22,10 +22,20 @@ public sealed class SpineBaker(CanvasBaker canvas, FontLibrary fonts, Texture2D 
     public async Task BakeAsync(IReadOnlyList<BookNode> books, SpineTextDirection direction, Action<BookNode, Texture2D> apply)
     {
         ArgumentNullException.ThrowIfNull(books);
+        if (books.Count == 0)
+        {
+            return;
+        }
+
         Directory.CreateDirectory(cacheDirectory);
         var misses = new List<(BookNode Node, string Path, Vector2I Size)>();
         foreach (var node in books)
         {
+            if (node.HasSpineTexture)
+            {
+                continue;
+            }
+
             var size = PixelSizeOf(node);
             var path = Path.Combine(cacheDirectory, $"{node.Book.Id}-{CacheKey(node.Book, size, direction)}.png");
             if (File.Exists(path) && TryLoad(path) is { } cached)

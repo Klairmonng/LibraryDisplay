@@ -25,8 +25,10 @@ public partial class BackdropController : Node
         shader_type spatial;
         render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
         uniform vec4 tint : source_color = vec4(0.06, 0.1, 0.24, 1.0);
+        uniform vec4 accent : source_color = vec4(0.4, 0.5, 0.7, 1.0);
         uniform float opacity = 0.6;
         uniform bool has_image = false;
+        uniform bool solid_room = false;
         uniform sampler2D image : source_color, filter_linear, repeat_disable;
         uniform vec4 placement = vec4(0.0, 0.0, 1.0, 1.0);
         uniform vec4 fill : source_color = vec4(0.0, 0.0, 0.0, 1.0);
@@ -40,6 +42,23 @@ public partial class BackdropController : Node
                 bool inside = iuv.x >= 0.0 && iuv.x <= 1.0 && iuv.y >= 0.0 && iuv.y <= 1.0;
                 vec3 picture = inside ? texture(image, iuv).rgb : fill.rgb;
                 color = mix(picture, tint.rgb, opacity);
+                alpha = 1.0;
+            } else if (solid_room) {
+                float ceiling = smoothstep(0.42, 0.0, UV.y);
+                float floor_fade = smoothstep(0.58, 1.0, UV.y);
+                color = tint.rgb * 1.08;
+                color = mix(color, tint.rgb * 0.66, ceiling * 0.68);
+                color = mix(color, tint.rgb * 0.52, floor_fade * 0.80);
+                vec2 lamp_p = (UV - vec2(0.5, 0.45)) * vec2(1.15, 1.35);
+                float lamp = exp(-dot(lamp_p, lamp_p) * 2.5);
+                vec3 warm_wash = mix(tint.rgb, accent.rgb, 0.42) + vec3(0.018, 0.013, 0.007);
+                color = mix(color, warm_wash, lamp * 0.34);
+                float g1 = fract(sin(dot(floor(FRAGCOORD.xy), vec2(12.9898, 78.233))) * 43758.5453);
+                float g2 = fract(sin(dot(floor(FRAGCOORD.xy * 0.5), vec2(39.346, 11.135))) * 24634.6345);
+                float grain = ((g1 * 0.65 + g2 * 0.35) - 0.5) * 2.0;
+                float luma = dot(color, vec3(0.299, 0.587, 0.114));
+                float grain_amp = mix(0.0025, 0.0075, clamp(luma * 4.0, 0.0, 1.0));
+                color = clamp(color + vec3(grain * grain_amp), vec3(0.0), vec3(1.0));
                 alpha = 1.0;
             } else {
                 color = tint.rgb;
@@ -109,6 +128,7 @@ public partial class BackdropController : Node
         var opacity = setting.OpacityPercent / 100f;
         var tint = _mood.Background.ToColor();
         _material.SetShaderParameter("tint", tint);
+        _material.SetShaderParameter("accent", _mood.Accent.ToColor());
         _material.SetShaderParameter("opacity", opacity);
         _material.SetShaderParameter("vignette_tint", tint.Darkened(0.65f));
 
@@ -143,14 +163,7 @@ public partial class BackdropController : Node
             return;
         }
 
-        // Fill the view exactly; only touch the mesh when the size really changes (each change costs a redraw).
-        var view = _camera.GetViewport().GetVisibleRect().Size;
-        var height = 2f * Distance * Mathf.Tan(Mathf.DegToRad(_camera.Fov) / 2f);
-        var size = new Vector2(height * (view.X / Math.Max(1f, view.Y)), height) * 1.02f;
-        if (!size.IsEqualApprox(_mesh.Size))
-        {
-            _mesh.Size = size;
-        }
+        UpdateQuadSize();
 
         if (_wallpaper is not null)
         {
@@ -162,12 +175,34 @@ public partial class BackdropController : Node
         }
     }
 
+    private void UpdateQuadSize()
+    {
+        if (_camera?.GetViewport() is not { } viewport)
+        {
+            return;
+        }
+
+        // Fill the view exactly; only touch the mesh when the size really changes (each change costs a redraw).
+        var view = viewport.GetVisibleRect().Size;
+        var height = 2f * Distance * Mathf.Tan(Mathf.DegToRad(_camera.Fov) / 2f);
+        var size = new Vector2(height * (view.X / Math.Max(1f, view.Y)), height) * 1.02f;
+        if (!size.IsEqualApprox(_mesh.Size))
+        {
+            _mesh.Size = size;
+        }
+    }
+
     private void ShowSolid()
     {
         SetWindowTransparent(false);
         _environment.Environment.BackgroundMode = Godot.Environment.BGMode.Color;
-        _quad.Visible = false;
+        _material.SetShaderParameter("has_image", false);
+        _material.SetShaderParameter("solid_room", true);
+        _material.SetShaderParameter("vignette", 0.42f);
+        _quad.Visible = true;
         _vignette2D.Visible = true;
+        SetVignette2DStrength(0.22f);
+        UpdateQuadSize();
         ForgetWallpaper();
     }
 
@@ -176,9 +211,11 @@ public partial class BackdropController : Node
         SetWindowTransparent(true);
         _environment.Environment.BackgroundMode = Godot.Environment.BGMode.ClearColor;
         _material.SetShaderParameter("has_image", false);
+        _material.SetShaderParameter("solid_room", false);
         _material.SetShaderParameter("vignette", 0.6f);
         _quad.Visible = true;
         _vignette2D.Visible = false;
+        UpdateQuadSize();
         ForgetWallpaper();
     }
 
@@ -223,11 +260,22 @@ public partial class BackdropController : Node
         _material.SetShaderParameter("placement", new Vector4((float)p.X, (float)p.Y, (float)p.Width, (float)p.Height));
         _material.SetShaderParameter("fill", loaded.Fill);
         _material.SetShaderParameter("has_image", true);
+        _material.SetShaderParameter("solid_room", false);
         _material.SetShaderParameter("opacity", opacity);
         _material.SetShaderParameter("vignette", 0f);
         _quad.Visible = true;
         _vignette2D.Visible = true;
+        SetVignette2DStrength(0.55f);
+        UpdateQuadSize();
         return true;
+    }
+
+    private void SetVignette2DStrength(float strength)
+    {
+        if (_vignette2D.Material is ShaderMaterial material)
+        {
+            material.SetShaderParameter("strength", strength);
+        }
     }
 
     /// <summary>Releases the wallpaper texture (video memory) once the background no longer draws it.</summary>

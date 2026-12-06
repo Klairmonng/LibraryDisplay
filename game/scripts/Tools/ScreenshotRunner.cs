@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using Godot;
 using LibraryDisplay.Core.Domain;
 using LibraryDisplay.Core.Interaction;
@@ -51,8 +51,9 @@ public sealed record ScreenshotScenario(string Name, LibraryOptions Options)
                 "focus-low" => options with { StartGenre = "Classics", Focus = true, FocusScroll = 3 },
                 "click-focus" => options with { StartGenre = "Fantasy" },
                 "drag" or "drag-hold" => options with { StartGenre = "Fantasy", Focus = true, FocusScroll = 1 },
-                "hover" or "pull-mid" or "inspect" or "inspect-turned" or "open" or "open-audio" => options with { StartGenre = "Classics", Focus = true },
-                "open-kindle" or "search" => options with { StartGenre = "Fantasy", Focus = true },
+                "hover" or "pull-mid" or "inspect" or "inspect-turned" or "inspect-back" or "open" or "open-audio" => options with { StartGenre = "Classics", Focus = true },
+                "inspect-paperback" or "open-kindle" or "search" => options with { StartGenre = "Fantasy", Focus = true },
+                "tbr" => options with { StartToBeRead = true },
                 "travel" or "travel-arrive" => options with { StartUnit = 0 },
                 "style-classic" or "style-study" or "align-left" or "align-right" or "align-center" or "sort-title" => options with { StartGenre = "Classics" },
                 "style-gothic" => options with { StartGenre = "Fantasy" },
@@ -91,11 +92,17 @@ public partial class ScreenshotRunner : Node
         ArgumentNullException.ThrowIfNull(scenario);
         var log = AppServices.Logger<ScreenshotRunner>();
         OS.LowProcessorUsageMode = false;
+        List<long>? temporaryTbr = null;
         try
         {
             if (scenario.Name.StartsWith("drag", StringComparison.Ordinal))
             {
                 ResetShelfOrder(log); // every run starts from colour order
+            }
+
+            if (scenario.Name == "tbr")
+            {
+                temporaryTbr = MarkSampleTbrBooks(log);
             }
 
             await scene.BuildAsync(scenario.Options);
@@ -134,6 +141,13 @@ public partial class ScreenshotRunner : Node
         {
             log.LogError(ex, "Screenshot {Scenario} failed", scenario.Name);
             return 1;
+        }
+        finally
+        {
+            if (temporaryTbr is not null)
+            {
+                RestoreSampleTbrBooks(temporaryTbr);
+            }
         }
     }
 
@@ -209,26 +223,31 @@ public partial class ScreenshotRunner : Node
                 break;
             }
 
-            case "inspect" or "inspect-turned" or "open":
+            case "inspect" or "inspect-turned" or "inspect-back" or "open":
             {
                 var book = await InspectAsync(scene, "Под игото", log);
                 if (name == "inspect-turned")
                 {
-                    var from = scene.ScreenPointOf(book, 0.5f);
-                    scene.PointerDown(from);
-                    for (var i = 1; i <= 6; i++)
-                    {
-                        scene.PointerMove(from + new Vector2(i * 14, i * 6));
-                        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-                    }
-
-                    scene.PointerUp(from + new Vector2(84, 36));
+                    await TurnBookAsync(scene, book, totalDelta: new Vector2(84, 36), steps: 6);
+                }
+                else if (name == "inspect-back")
+                {
+                    await TurnBookAsync(scene, book, totalDelta: new Vector2(366, 12), steps: 12);
                 }
                 else if (name == "open")
                 {
                     await OpenAsync(scene, log);
                 }
 
+                break;
+            }
+
+            case "inspect-paperback":
+            {
+                var paperback = scene.Books.FirstOrDefault(b => b.Book.Format == BookFormat.Paperback)
+                    ?? throw new InvalidOperationException("No paperback in the demo library");
+                var book = await InspectAsync(scene, paperback.Book.Title, log);
+                await TurnBookAsync(scene, book, totalDelta: new Vector2(72, 24), steps: 6);
                 break;
             }
 
@@ -356,6 +375,45 @@ public partial class ScreenshotRunner : Node
         log.LogInformation(
             "DROP book {Id}: now unit {Unit} shelf {Shelf} x={X:F0} mm; sort button shown={Shown}",
             book.Book.Id, book.UnitIndex, book.Placement.Shelf, book.Placement.XMm, scene.SortButton.Shown);
+    }
+
+    private async Task TurnBookAsync(LibraryScene scene, BookNode book, Vector2 totalDelta, int steps)
+    {
+        var from = scene.ScreenPointOf(book, 0.5f);
+        scene.PointerDown(from);
+        for (var i = 1; i <= steps; i++)
+        {
+            scene.PointerMove(from + (totalDelta * ((float)i / steps)));
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        }
+
+        scene.PointerUp(from + totalDelta);
+    }
+
+    private static List<long> MarkSampleTbrBooks(ILogger log)
+    {
+        var repository = new BookRepository(AppServices.Database);
+        var ids = repository.GetAll()
+            .Where(b => b.ReadingStatus == ReadingStatus.Owned)
+            .Take(5)
+            .Select(b => b.Id)
+            .ToList();
+        foreach (var id in ids)
+        {
+            repository.SetReadingStatus(id, ReadingStatus.ToBeRead);
+        }
+
+        log.LogInformation("TBR scenario: marked {Count} books as To Be Read", ids.Count);
+        return ids;
+    }
+
+    private static void RestoreSampleTbrBooks(List<long> ids)
+    {
+        var repository = new BookRepository(AppServices.Database);
+        foreach (var id in ids)
+        {
+            repository.SetReadingStatus(id, ReadingStatus.Owned);
+        }
     }
 
     private static void ResetShelfOrder(ILogger log)
