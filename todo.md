@@ -1,9 +1,11 @@
 # Todo
 ## Now
-- M5 feedback: tray menu reaches the Manager only via "Add or edit books…"; replace with three items: "Add a book…" (Manager on Add page), "Manager…" (Library page), "Settings…" (Settings page); Manager needs a start-page launch argument (parse in Core + tests; `game/scripts/App/TrayMenu.cs`, `AppLauncher`, `ManagerRoot.ShowSection`)
-- User: manual checklist in `.10x/decisions/qa/library-display.md` §6 (installer, tray menu, Start menu shortcuts, Manager size on both monitors, reboot with Start with Windows, lock pause, uninstall keeps library, Defender vs watchdog)
+- User: manual test of `feature/tray-menu-items` (tray double-click + Manager closing when Display quits) and manual checklist in `.10x/decisions/qa/library-display.md` §6 (installer, Start menu shortcuts, Manager size on both monitors, reboot with Start with Windows, lock pause, uninstall keeps library, Defender vs watchdog)
 ## Next
 - T6.4 runbook (logs, backup restore, wallpaper stuck → `tools/restore-wallpaper.ps1`) + release notes (M4/M5 verdicts in; Start with Windows + lock pause still untested)
+- Bulk CSV import (Goodreads, StoryGraph, Calibre, generic CSV): instant preview + shelf/duplicate filter + single SQLite transaction + resumable background cover/summary enrichment (check Display spine-texture eviction for 1,000+ books)
+- "To Be Read" support (see Blocked / needs decision)
+- `tools/package.ps1`: add running-process check for `$dist` before `Remove-Item` (same friendly error `$target` already has)
 ## Later
 - `game/scripts/Tools/ScreenshotRunner.cs` doc comment says "spec В§9" (mojibake of §9); `SourceEncodingTests` misses a single pair: widen its pattern and fix the comment
 - Optional: draw above Wallpaper Engine on the same monitor (layered window) if the user wants both
@@ -19,11 +21,6 @@
 - Bookcase: looks jagged and low quality; model a better one in Blender (Blender MCP available) and import it (e.g. glTF in `game/assets/models/`) instead of the procedural `BookcaseNode`
 - Decorations: same Blender quality pass; more variations per type; toggle each type in Settings (today only one `ShowDecorations` switch; `DecorationModels.cs`)
 ## Blocked / needs decision
+- "To Be Read" design: hybrid (`reading_status` column + virtual "To Be Read" bookcase preserving real genre) vs built-in "To Be Read" genre; CSV import scope (Goodreads/StoryGraph/Calibre/generic + background enrichment)
 ## Done (last session)
-- D3 Display memory under budget: 276 MB window / 287 MB wallpaper (dev), 260 / 268 MB exported, was 347–376 MB (QA report §7)
-- Covers only where the front faces open space (`ShelfLayout.FrontCoverFacingOpenSpace`, `LibraryScene.RefreshCoversAsync`)
-- D5 ISBN author resolved (9780261102217 → J.R.R. Tolkien); D6 travel shot mid-rush; D7 screenshot script at 0 PNGs
-- Manager exit leaks gone (`ThumbnailLoader` disposal, `ManagerRoot.FreeDetachedPages`); 693 tests (1 skip), Godot build 0 warnings
-- User: M4 and M5 checkpoints passed (Start with Windows + lock pause not yet tried)
-- All of the above merged into `dev` as PR #11 (3142049)
-- Earlier: T6.1 QA pass + Manager size setting merged into `dev` (PR #9)
+- Tray menu items ("Add a book…", "Manager…", "Settings…") with `--section` Core arg parsing, live section-switching over `ManagerLink` pipe, tray icon left double-click (`DoubleClickTracker`), and closing running Manager when Display quits (`CloseManagerMessage`); docs updated; 725 tests green, Godot build 0 warnings, Manager screenshots clean (`feature/tray-menu-items`)
