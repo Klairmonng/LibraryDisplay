@@ -49,24 +49,27 @@ public sealed class MoodController
         var background = mood.Background.ToColor();
         var accent = mood.Accent.ToColor();
 
+        var isEmber = mood.Id == MoodId.Ember;
         var env = _environment.Environment;
         env.BackgroundColor = background;
-        env.AmbientLightColor = background.Lerp(accent, 0.35f).Lerp(Colors.White, 0.35f);
+        env.AmbientLightColor = isEmber
+            ? background.Lerp(accent, 0.22f).Lerp(Colors.White, 0.48f)
+            : background.Lerp(accent, 0.35f).Lerp(Colors.White, 0.35f);
 
         _key.LightColor = Warmth(mood.Id);
-        _fill.LightColor = accent.Lerp(Colors.White, 0.45f);
+        _fill.LightColor = accent.Lerp(Colors.White, isEmber ? 0.65f : 0.45f);
 
         _vignette.SetShaderParameter("tint", background.Darkened(0.65f));
         _rig.SetAccent(accent);
         _backdrop.Apply(mood);
     }
 
-    /// <summary>Key-light colour per mood: always warm, warmest for Ember, most neutral for Slate.</summary>
+    /// <summary>Key-light colour per mood: always warm, gentlest glow for Ember, most neutral for Slate.</summary>
     private static Color Warmth(MoodId mood) => mood switch
     {
         MoodId.Dusk => new Color("#FFDCC8"),
         MoodId.Forest => new Color("#FFE7BE"),
-        MoodId.Ember => new Color("#FFCF98"),
+        MoodId.Ember => new Color("#FFE1BC"),
         MoodId.Slate => new Color("#FFF0DE"),
         _ => new Color("#FFE2BC"),
     };

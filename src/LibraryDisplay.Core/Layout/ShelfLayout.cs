@@ -1,5 +1,6 @@
 using LibraryDisplay.Core.Colors;
 using LibraryDisplay.Core.Domain;
+using LibraryDisplay.Core.Search;
 
 namespace LibraryDisplay.Core.Layout;
 
@@ -68,6 +69,9 @@ public sealed record GenreSection(Genre Genre, int UnitCount, IReadOnlyList<Book
 {
     /// <summary>Decorations in the free shelf space (empty when decorations are off).</summary>
     public IReadOnlyList<DecorationPlacement> Decorations { get; init; } = [];
+
+    /// <summary>Resolved bookcase visual preset for this genre.</summary>
+    public BookcaseStyle ResolvedStyle { get; init; } = BookcaseStyle.ClassicOak;
 }
 
 /// <summary>Packs books onto shelves (spec §3.3 and §12). Pure and deterministic.</summary>
@@ -122,7 +126,10 @@ public static class ShelfLayout
     /// Like <see cref="Compute"/>, but the last (or only) unit spreads its books evenly over all shelves: contiguous
     /// runs that minimise the fullest shelf (spec §12.1). Short runs alternate left/right alignment.
     /// </summary>
-    public static IReadOnlyList<BookPlacement> Spread(IEnumerable<(long BookId, BookSize Size)> books, BookcaseUnitSpec spec)
+    public static IReadOnlyList<BookPlacement> Spread(
+        IEnumerable<(long BookId, BookSize Size)> books,
+        BookcaseUnitSpec spec,
+        ShelfAlignment alignment = ShelfAlignment.Alternating)
     {
         ArgumentNullException.ThrowIfNull(spec);
         var packed = Compute(books, spec);
@@ -148,7 +155,7 @@ public static class ShelfLayout
             }
         }
 
-        return Align(full.Concat(spread).ToList(), spec);
+        return Align(full.Concat(spread).ToList(), spec, alignment);
     }
 
     /// <summary>
@@ -159,7 +166,8 @@ public static class ShelfLayout
     public static IReadOnlyList<BookPlacement> Arrange(
         IEnumerable<(long BookId, BookSize Size)> books,
         IReadOnlyDictionary<long, ShelfSlot> slots,
-        BookcaseUnitSpec spec)
+        BookcaseUnitSpec spec,
+        ShelfAlignment alignment = ShelfAlignment.Alternating)
     {
         ArgumentNullException.ThrowIfNull(books);
         ArgumentNullException.ThrowIfNull(slots);
@@ -213,7 +221,7 @@ public static class ShelfLayout
             }
         }
 
-        return Align(placements, spec);
+        return Align(placements, spec, alignment);
     }
 
     /// <summary>
@@ -225,11 +233,25 @@ public static class ShelfLayout
         IEnumerable<Genre> genres,
         BookcaseUnitSpec spec,
         IReadOnlyDictionary<long, ShelfSlot>? slots = null,
-        bool decorate = false)
+        bool decorate = false) =>
+        ComputeLibrary(books, genres, spec, ShelfLayoutOptions.Default with { ShowDecorations = decorate }, slots);
+
+    /// <summary>
+    /// The whole library using the given <paramref name="options"/>: genres in their order, empty genres hidden,
+    /// non-manual genres sorted and packed according to <paramref name="options"/>, manual genres following
+    /// <paramref name="slots"/>, and styles/decorations resolved per genre.
+    /// </summary>
+    public static IReadOnlyList<GenreSection> ComputeLibrary(
+        IEnumerable<Book> books,
+        IEnumerable<Genre> genres,
+        BookcaseUnitSpec spec,
+        ShelfLayoutOptions options,
+        IReadOnlyDictionary<long, ShelfSlot>? slots = null)
     {
         ArgumentNullException.ThrowIfNull(books);
         ArgumentNullException.ThrowIfNull(genres);
         ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(options);
         slots ??= new Dictionary<long, ShelfSlot>();
         var byGenre = books.GroupBy(b => b.GenreId).ToDictionary(g => g.Key, g => g.OrderBy(b => b.Id).ToList());
         var sections = new List<GenreSection>();
@@ -240,15 +262,21 @@ public static class ShelfLayout
                 continue;
             }
 
-            var ordered = RainbowOrder.Sort(genreBooks, b => b.SpineColor).Select(b => (b.Id, BookGeometry.SizeOf(b)));
-            var placements = genre.Order == GenreOrder.Manual
-                ? Arrange(ordered, slots, spec)
-                : Spread(ordered, spec);
+            var ordered = OrderBooks(genreBooks, options.SortOrder, options.SortDirection)
+                .Select(b => (b.Id, BookGeometry.SizeOf(b)));
+            var placements = PackGenre(genre, ordered, slots, spec, options);
             var unitCount = placements.Max(p => p.UnitIndex) + 1;
-            var section = new GenreSection(genre, unitCount, placements);
-            if (decorate)
+            var resolvedStyle = BookcaseStyles.Resolve(genre, options.GlobalBookcaseStyle);
+            var section = new GenreSection(genre, unitCount, placements)
             {
-                section = section with { Decorations = DecorationPlanner.Plan(genre.Id, unitCount, placements, spec) };
+                ResolvedStyle = resolvedStyle,
+            };
+            if (options.ShowDecorations && options.DecorationCategories != DecorationCategories.None)
+            {
+                section = section with
+                {
+                    Decorations = DecorationPlanner.Plan(genre.Id, unitCount, placements, spec, options.DecorationCategories, resolvedStyle),
+                };
             }
 
             sections.Add(section);
@@ -286,21 +314,85 @@ public static class ShelfLayout
         return spec.InnerWidthMm - rightEdge >= ExposedCoverGapMm - 1e-9 ? rightmost : null;
     }
 
-    /// <summary>Shelves that are not nearly full get their books aligned left on even shelves, right on odd ones.</summary>
-    private static List<BookPlacement> Align(List<BookPlacement> placements, BookcaseUnitSpec spec)
+    /// <summary>Shelves that are not nearly full get their books aligned according to <paramref name="alignment"/>.</summary>
+    private static List<BookPlacement> Align(List<BookPlacement> placements, BookcaseUnitSpec spec, ShelfAlignment alignment)
     {
         var result = new List<BookPlacement>(placements.Count);
         foreach (var shelf in placements.GroupBy(p => (p.UnitIndex, p.Shelf)))
         {
             var run = shelf.OrderBy(p => p.XMm).ToList();
             var width = run[^1].XMm + run[^1].ShelfThicknessMm;
-            var offset = width < spec.InnerWidthMm * AlignThreshold && shelf.Key.Shelf % 2 == 1
-                ? spec.InnerWidthMm - width
-                : 0;
+            var offset = AlignmentOffset(width, shelf.Key.Shelf, spec.InnerWidthMm, alignment);
             result.AddRange(run.Select(p => p with { XMm = p.XMm + offset }));
         }
 
         return result.OrderBy(p => p.UnitIndex).ThenBy(p => p.Shelf).ThenBy(p => p.XMm).ToList();
+    }
+
+    private static double AlignmentOffset(double width, int shelf, double innerWidthMm, ShelfAlignment alignment)
+    {
+        if (width >= innerWidthMm * AlignThreshold)
+        {
+            return 0;
+        }
+
+        return alignment switch
+        {
+            ShelfAlignment.Left => 0,
+            ShelfAlignment.Right => innerWidthMm - width,
+            ShelfAlignment.Center => (innerWidthMm - width) / 2.0,
+            ShelfAlignment.Alternating => shelf % 2 == 1 ? innerWidthMm - width : 0,
+            _ => 0,
+        };
+    }
+
+    private static IReadOnlyList<BookPlacement> PackGenre(
+        Genre genre,
+        IEnumerable<(long BookId, BookSize Size)> ordered,
+        IReadOnlyDictionary<long, ShelfSlot> slots,
+        BookcaseUnitSpec spec,
+        ShelfLayoutOptions options)
+    {
+        if (genre.Order == GenreOrder.Manual)
+        {
+            return Arrange(ordered, slots, spec, options.Alignment);
+        }
+
+        return options.FillMode == ShelfFillMode.TopDown
+            ? Align(Compute(ordered, spec).ToList(), spec, options.Alignment)
+            : Spread(ordered, spec, options.Alignment);
+    }
+
+    private static List<Book> OrderBooks(IReadOnlyList<Book> genreBooks, ShelfSortOrder sortOrder, SortDirection direction)
+    {
+        var ordered = sortOrder switch
+        {
+            ShelfSortOrder.Author => genreBooks
+                .OrderBy(b => string.IsNullOrWhiteSpace(b.Authors) ? 1 : 0)
+                .ThenBy(b => TextFolding.Fold(b.Authors), StringComparer.Ordinal)
+                .ThenBy(b => TextFolding.Fold(b.Title), StringComparer.Ordinal)
+                .ThenBy(b => b.Id)
+                .ToList(),
+            ShelfSortOrder.Title => genreBooks
+                .OrderBy(b => TextFolding.Fold(b.Title), StringComparer.Ordinal)
+                .ThenBy(b => b.Id)
+                .ToList(),
+            ShelfSortOrder.Height => genreBooks
+                .Select(b => (Book: b, Size: BookGeometry.SizeOf(b)))
+                .OrderBy(x => x.Size.HeightMm)
+                .ThenBy(x => x.Size.ThicknessMm)
+                .ThenBy(x => x.Book.Id)
+                .Select(x => x.Book)
+                .ToList(),
+            _ => RainbowOrder.Sort(genreBooks, b => b.SpineColor).ToList(),
+        };
+
+        if (direction == SortDirection.Descending)
+        {
+            ordered.Reverse();
+        }
+
+        return ordered;
     }
 
     private static double ScaleFor(BookSize size, BookcaseUnitSpec spec) =>

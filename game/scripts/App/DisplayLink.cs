@@ -124,10 +124,22 @@ public partial class DisplayLink : Node
         var before = AppServices.Settings;
         var after = store.Load();
         AppServices.Settings = after;
-        _log.LogInformation("Settings changed: mood {Mood}, decorations {Decorations}, spine {Spine}, monitor {Monitor}",
-            after.Mood, after.ShowDecorations, after.SpineTextDirection, after.MonitorDevice ?? "auto");
+        _log.LogInformation(
+            "Settings changed: mood {Mood}, style {Style}, layout {Alignment}/{Fill}/{Sort}/{Direction}, decorations {Decorations} ({Categories}), spine {Spine}, monitor {Monitor}",
+            after.Mood, after.GlobalBookcaseStyle, after.ShelfAlignment, after.ShelfFillMode, after.ShelfSortOrder, after.SortDirection,
+            after.ShowDecorations, after.DecorationCategories, after.SpineTextDirection, after.MonitorDevice ?? "auto");
 
-        if (after.ShowDecorations != before.ShowDecorations || after.SpineTextDirection != before.SpineTextDirection)
+        var layoutChanged =
+            after.ShowDecorations != before.ShowDecorations
+            || after.DecorationCategories != before.DecorationCategories
+            || after.SpineTextDirection != before.SpineTextDirection
+            || after.ShelfAlignment != before.ShelfAlignment
+            || after.ShelfFillMode != before.ShelfFillMode
+            || after.ShelfSortOrder != before.ShelfSortOrder
+            || after.SortDirection != before.SortDirection
+            || after.GlobalBookcaseStyle != before.GlobalBookcaseStyle;
+
+        if (layoutChanged)
         {
             _rebuildPending = true; // the rebuilt scene picks the mood up too
         }

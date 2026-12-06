@@ -121,6 +121,35 @@ public sealed class LibraryDatabaseTests : DatabaseTestBase
 
         Assert.Equal(before + 1, Database.ChangeCount);
     }
+
+    [Fact]
+    public void Open_V2Database_MigratesToV3PreservingDataAndDefaultingBookcaseStyle()
+    {
+        var path = Temp.File("v2.db");
+        using (var connection = new SqliteConnection($"Data Source={path};Pooling=False"))
+        {
+            connection.Open();
+            foreach (var migration in Migrations.All.Where(m => m.Version <= 2))
+            {
+                using var tx = connection.BeginTransaction();
+                migration.Apply(connection, tx);
+                LibraryDatabase.ExecuteScalar(connection, $"PRAGMA user_version = {migration.Version}", tx);
+                tx.Commit();
+            }
+
+            LibraryDatabase.ExecuteScalar(connection,
+                "INSERT INTO genres (name, sort_order, keywords, is_other, order_mode) VALUES ('Българска фантастика', 99, 'фантастика', 0, 'manual')");
+        }
+
+        var migrated = LibraryDatabase.Open(path);
+
+        Assert.Equal(3, migrated.SchemaVersion);
+        var genres = new GenreRepository(migrated).GetAll();
+        Assert.All(genres, g => Assert.Equal(BookcaseStyle.Auto, g.Style));
+        var custom = Assert.Single(genres, g => g.Name == "Българска фантастика");
+        Assert.Equal(GenreOrder.Manual, custom.Order);
+        Assert.Equal(BookcaseStyle.Auto, custom.Style);
+    }
 }
 
 public sealed class BookRepositoryTests : DatabaseTestBase
@@ -247,6 +276,32 @@ public sealed class GenreRepositoryTests : DatabaseTestBase
         var loaded = Genres.Get(fantasy.Id)!;
         Assert.Equal("Фентъзи", loaded.Name);
         Assert.Equal(["fantasy", "приказно  вълшебно"], loaded.Keywords);
+    }
+
+    [Fact]
+    public void Update_BookcaseStyle_Persists()
+    {
+        var fantasy = Genres.GetAll()[0];
+
+        Genres.Update(fantasy with { Style = BookcaseStyle.Gothic });
+
+        Assert.Equal(BookcaseStyle.Gothic, Genres.Get(fantasy.Id)!.Style);
+    }
+
+    [Fact]
+    public void SetStyle_PersistsForRegularAndOtherGenresAndThrowsForMissing()
+    {
+        var fantasy = Genres.GetAll()[0];
+        var other = Genres.GetOther();
+        var beforeChanges = Database.ChangeCount;
+
+        Genres.SetStyle(fantasy.Id, BookcaseStyle.SciFi);
+        Genres.SetStyle(other.Id, BookcaseStyle.DarkStudy);
+
+        Assert.Equal(BookcaseStyle.SciFi, Genres.Get(fantasy.Id)!.Style);
+        Assert.Equal(BookcaseStyle.DarkStudy, Genres.GetOther().Style);
+        Assert.True(Database.ChangeCount >= beforeChanges + 2);
+        Assert.Throws<KeyNotFoundException>(() => Genres.SetStyle(999999, BookcaseStyle.Modern));
     }
 
     [Fact]

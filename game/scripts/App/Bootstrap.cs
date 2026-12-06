@@ -148,7 +148,15 @@ public partial class Bootstrap : Node
     private async Task StartScreenshotAsync(AppArguments arguments)
     {
         var scenario = ScreenshotScenario.Parse(arguments.Scenario);
-        AppServices.OpenLibrary(s => scenario.Mood is { } mood ? s with { Mood = mood } : s);
+        AppServices.OpenLibrary(s =>
+        {
+            if (scenario.Mood is { } mood)
+            {
+                s = s with { Mood = mood };
+            }
+
+            return scenario.AdjustSettings is { } adjust ? adjust(s) : s;
+        });
         if (scenario.Name.StartsWith("seethrough", StringComparison.Ordinal))
         {
             // seethrough = transparent window (PNG keeps the alpha); seethrough-wallpaper = this PC's wallpaper under the tint.

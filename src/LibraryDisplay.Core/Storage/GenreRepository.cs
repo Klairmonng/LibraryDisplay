@@ -6,7 +6,7 @@ namespace LibraryDisplay.Core.Storage;
 /// <summary>Genres (bookcase groups). "Other" always exists and cannot be deleted.</summary>
 public sealed class GenreRepository(LibraryDatabase database)
 {
-    private const string SelectColumns = "SELECT id, name, sort_order, keywords, is_other, order_mode FROM genres";
+    private const string SelectColumns = "SELECT id, name, sort_order, keywords, is_other, order_mode, bookcase_style FROM genres";
 
     /// <summary>All genres in display order.</summary>
     public IReadOnlyList<Genre> GetAll()
@@ -59,20 +59,35 @@ public sealed class GenreRepository(LibraryDatabase database)
         return new Genre(id, name.Trim(), otherOrder, KeywordList.Split(KeywordList.Join(keywords)), IsOther: false);
     }
 
-    /// <summary>Saves name and keywords (sort order and the Other flag are not changed here).</summary>
+    /// <summary>Saves name, keywords and bookcase style (sort order and the Other flag are not changed here).</summary>
     public void Update(Genre genre)
     {
         ArgumentNullException.ThrowIfNull(genre);
         ArgumentException.ThrowIfNullOrWhiteSpace(genre.Name);
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "UPDATE genres SET name = $name, keywords = $keywords WHERE id = $id";
+        command.CommandText = "UPDATE genres SET name = $name, keywords = $keywords, bookcase_style = $style WHERE id = $id";
         command.Parameters.AddWithValue("$id", genre.Id);
         command.Parameters.AddWithValue("$name", genre.Name.Trim());
         command.Parameters.AddWithValue("$keywords", KeywordList.Join(genre.Keywords));
+        command.Parameters.AddWithValue("$style", genre.Style.ToDbValue());
         if (command.ExecuteNonQuery() != 1)
         {
             throw new KeyNotFoundException($"Genre {genre.Id} does not exist.");
+        }
+    }
+
+    /// <summary>Sets the bookcase style for a genre (including "Other").</summary>
+    public void SetStyle(long genreId, BookcaseStyle style)
+    {
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE genres SET bookcase_style = $style WHERE id = $id";
+        command.Parameters.AddWithValue("$id", genreId);
+        command.Parameters.AddWithValue("$style", style.ToDbValue());
+        if (command.ExecuteNonQuery() != 1)
+        {
+            throw new KeyNotFoundException($"Genre {genreId} does not exist.");
         }
     }
 
@@ -161,6 +176,7 @@ public sealed class GenreRepository(LibraryDatabase database)
                 reader.GetInt64(4) == 1)
             {
                 Order = GenreOrders.FromDbValue(reader.GetString(5)),
+                Style = BookcaseStyles.FromDbValue(reader.GetString(6)),
             });
         }
 

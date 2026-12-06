@@ -1,9 +1,9 @@
 # Library Display
 
 Your own books as a cozy 3D library on your second monitor: genre bookcases in a sliding carousel, spines out,
-ordered by spine colour. Click a book to pull it out, turn it, and open it to read the summary. A separate
-**Manager** window adds and edits books from Open Library, Google Books or by hand, in any language (Bulgarian
-included).
+ordered by spine colour (or by author, title or height). Click a book to pull it out, turn it, and open it to read
+the summary. A separate **Manager** window adds and edits books from Open Library, Google Books or by hand, in any
+language (Bulgarian included).
 
 Windows 10/11 · Godot 4.7.2 .NET · C# / .NET 10 · SQLite
 
@@ -56,6 +56,17 @@ many more Bulgarian and recent books.
 The key is stored encrypted for your Windows account (DPAPI) in `settings.json` and is never logged. Demo mode
 keeps its own settings, so save the key again there if you want it in `--demo`. Details and troubleshooting:
 [docs/google-books-key.md](docs/google-books-key.md).
+
+## Bookcase styles and shelf layout
+
+Configure these in the Manager (**Genres** and **Settings**):
+
+- **Bookcase styles**: use **Automatic (by genre)**, pick a style per genre, or set a global override —
+  **Classic oak**, **Dark study**, **Gothic fantasy**, **Sci-fi industrial** and **Modern minimal**.
+- **Shelf layout & decorations**: row alignment (**Alternating**, **Left**, **Right**, **Centred**), shelf fill
+  (**Spread evenly** or **Fill from top**), book sort order (**Spine colour**, **Author**, **Title**, **Height**)
+  with ascending/descending direction, and per-category decoration toggles (**Bookends**, **Plants**,
+  **Lights & candles**, **Ornaments**, **Brick figures**).
 
 ## Docs
 

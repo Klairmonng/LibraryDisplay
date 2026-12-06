@@ -35,6 +35,8 @@ public partial class LibraryScene : Node3D, IBookShelfHost
 
     private readonly List<BookNode> _books = [];
     private readonly Dictionary<long, BookNode> _nodesById = [];
+    private readonly Dictionary<BookcaseStyle, Mesh> _bookcaseMeshes = [];
+    private Mesh? _signPlaqueMesh;
     private List<Book> _bookData = [];
     private List<Genre> _genres = [];
     private IReadOnlyDictionary<long, ShelfSlot> _slots = new Dictionary<long, ShelfSlot>();
@@ -54,6 +56,7 @@ public partial class LibraryScene : Node3D, IBookShelfHost
     private Node3D _bookRoot = null!;
     private Node3D _decorationRoot = null!;
     private HudButton _sortButton = null!;
+    private string _sortButtonCaption = string.Empty;
     private MeshInstance3D _dropMarker = null!;
     private DragState? _drag;
     private InspectPress? _inspectPress;
@@ -156,7 +159,8 @@ public partial class LibraryScene : Node3D, IBookShelfHost
             Rig.UseCloseup(SceneUnits.M(_spec.ShelfFloorMm(0) + (_spec.ShelfClearHeightMm / 2)), visibleHeight: 0.42f);
         }
 
-        _sortButton = Rig.AddButton("SortByColour", "Sort by colour", HudCorner.TopRight, SortFocusedGenreByColour);
+        _sortButtonCaption = SortButtonCaption();
+        _sortButton = Rig.AddButton("SortByColour", _sortButtonCaption, HudCorner.TopRight, SortFocusedGenreByColour);
         _searchButton = Rig.AddButton("Find", "Find a book…", HudCorner.BottomRight, OpenSearch);
         _pages = new PageRenderer(_baker, _fonts, _materials.ClothNoise);
 
@@ -887,35 +891,53 @@ public partial class LibraryScene : Node3D, IBookShelfHost
         }
     }
 
-    /// <summary>"Sort by colour" (focus view of a manual genre) and "Find a book…" hide while a book is out or a trip runs.</summary>
+    /// <summary>"Sort by colour" / "Reset shelf order" (focus view of a manual genre) and "Find a book…" hide while a book is out or a trip runs.</summary>
     private void UpdateButtons()
     {
+        var caption = SortButtonCaption();
+        if (_sortButtonCaption != caption)
+        {
+            var oldWidth = _sortButton.PanelSize.X;
+            _sortButton.SetText(caption);
+            _sortButton.Position += new Vector3((oldWidth - _sortButton.PanelSize.X) / 2, 0, 0);
+            _sortButtonCaption = caption;
+        }
+
         var genre = _carousel.Count > 0 ? _genres.Find(g => g.Id == _carousel.Units[Rig.CurrentUnit].GenreId) : null;
         _sortButton.SetShown(Rig.Focused && !Rig.Locked && genre?.Order == GenreOrder.Manual);
         _searchButton.SetShown(_carousel.Count > 0 && !Rig.Locked);
     }
 
+    private static string SortButtonCaption() =>
+        AppServices.Settings.ShelfSortOrder == ShelfSortOrder.Rainbow ? "Sort by colour" : "Reset shelf order";
+
     // ── Layout ──────────────────────────────────────────────────────────────────────────────────────────────
 
     private IReadOnlyList<GenreSection> ComputeSections() =>
-        ShelfLayout.ComputeLibrary(_bookData, _genres, _spec, _slots, AppServices.Settings.ShowDecorations);
+        ShelfLayout.ComputeLibrary(_bookData, _genres, _spec, AppServices.Settings.ToLayoutOptions(), _slots);
 
     /// <summary>
     /// Recomputes the layout after the arrangement changed. Books slide to their new places; if a genre gained or
-    /// lost a unit, bookcases and signs are rebuilt and the camera stays on the same genre unit.
+    /// lost a unit or its style changed, bookcases and signs are rebuilt and the camera stays on the same genre unit.
     /// </summary>
     private void Relayout(bool animate)
     {
         ClearHover(snap: true);
         var before = _carousel.Units.Select(u => (u.GenreId, u.UnitInGenre)).ToList();
+        var beforeStyles = _sections.Select(s => (s.Genre.Id, s.ResolvedStyle)).ToList();
         CarouselUnit? current = _carousel.Count > 0 ? _carousel.Units[Rig.CurrentUnit] : null;
         _sections = ComputeSections();
         _carousel = new CarouselModel(_sections, _spec);
         var sameRow = before.SequenceEqual(_carousel.Units.Select(u => (u.GenreId, u.UnitInGenre)));
-        if (!sameRow)
+        var sameStyles = beforeStyles.SequenceEqual(_sections.Select(s => (s.Genre.Id, s.ResolvedStyle)));
+        if (!sameRow || !sameStyles)
         {
             BuildBookcases();
             BuildSigns();
+        }
+
+        if (!sameRow)
+        {
             var keep = current is null
                 ? 0
                 : _carousel.Units.FirstOrDefault(u => u.GenreId == current.GenreId && u.UnitInGenre == current.UnitInGenre)?.Index
@@ -1030,19 +1052,37 @@ public partial class LibraryScene : Node3D, IBookShelfHost
     private void BuildBookcases()
     {
         Clear(_bookcaseRoot);
-        var mesh = BookcaseNode.BuildMesh(_spec);
+        var styleByGenre = _sections.ToDictionary(s => s.Genre.Id, s => s.ResolvedStyle);
         IReadOnlyList<CarouselUnit> units = _carousel.Count == 0 ? [new CarouselUnit(0, 0, 0, 0)] : _carousel.Units;
+        var fallbackStyle = AppServices.Settings.GlobalBookcaseStyle == BookcaseStyle.Auto
+            ? BookcaseStyle.ClassicOak
+            : AppServices.Settings.GlobalBookcaseStyle;
         foreach (var unit in units)
         {
+            var style = styleByGenre.TryGetValue(unit.GenreId, out var resolved) ? resolved : fallbackStyle;
+            var mesh = BookcaseMeshFor(style);
             var bookcase = new BookcaseNode { Position = new Vector3(SceneUnits.M(unit.CenterXMm), 0, 0) };
-            bookcase.Setup(unit.Index, mesh, _materials);
+            bookcase.Setup(unit.Index, mesh, style, _materials);
             _bookcaseRoot.AddChild(bookcase);
         }
+    }
+
+    private Mesh BookcaseMeshFor(BookcaseStyle style)
+    {
+        var key = style == BookcaseStyle.Auto ? BookcaseStyle.ClassicOak : style;
+        if (!_bookcaseMeshes.TryGetValue(key, out var mesh))
+        {
+            mesh = BookcaseNode.LoadMesh(key);
+            _bookcaseMeshes[key] = mesh;
+        }
+
+        return mesh;
     }
 
     private void BuildSigns()
     {
         Clear(_signRoot);
+        _signPlaqueMesh ??= GenreSign.LoadPlaqueMesh();
         foreach (var section in _sections)
         {
             var first = _carousel.FirstUnitOf(section.Genre.Id) ?? 0;
@@ -1050,7 +1090,7 @@ public partial class LibraryScene : Node3D, IBookShelfHost
             var x = SceneUnits.M((_carousel.CenterOf(first) + _carousel.CenterOf(last)) / 2);
             var sign = new GenreSign { Position = new Vector3(x, SceneUnits.M(_spec.TotalHeightMm), -0.05f) };
             _signRoot.AddChild(sign);
-            sign.Setup(section.Genre, _fonts.SerifBold, _materials, () => Rig.GoTo(first, animate: true));
+            sign.Setup(section.Genre, section.ResolvedStyle, _signPlaqueMesh, _fonts.SerifBold, _materials, () => Rig.GoTo(first, animate: true));
         }
     }
 
@@ -1083,7 +1123,7 @@ public partial class LibraryScene : Node3D, IBookShelfHost
             var firstUnit = _carousel.FirstUnitOf(section.Genre.Id) ?? 0;
             foreach (var decoration in section.Decorations)
             {
-                var model = _decorations.Get(decoration.Kind, decoration.Variant);
+                var model = _decorations.Get(decoration.Kind, decoration.Variant, section.ResolvedStyle);
                 var depthMm = decoration.Kind == DecorationKind.Bookend ? _spec.SpineInsetMm + 68 : _spec.DepthMm * 0.45;
                 var node = new MeshInstance3D
                 {

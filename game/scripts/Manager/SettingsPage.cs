@@ -1,5 +1,6 @@
 using Godot;
 using LibraryDisplay.Core.Domain;
+using LibraryDisplay.Core.Layout;
 using LibraryDisplay.Core.Settings;
 using LibraryDisplay.Game.Desktop;
 using LibraryDisplay.Game.Scene;
@@ -15,6 +16,7 @@ public partial class SettingsPage : ManagerPage
     private const int AutoMonitor = 1000; // not -1: Godot treats id -1 as "assign one"
     private const int AutoScale = 0; // the other sizes use their percent as id
     private readonly IReadOnlyList<MonitorInfo> _monitors;
+    private readonly List<(DecorationCategories Category, CheckBox CheckBox)> _decorationCategories = [];
     private OptionButton _managerSize = null!;
     private LineEdit _key = null!;
     private Label _keyState = null!;
@@ -26,6 +28,11 @@ public partial class SettingsPage : ManagerPage
     private Label _opacityValue = null!;
     private CheckBox _decorations = null!;
     private OptionButton _spineDirection = null!;
+    private OptionButton _bookcaseStyle = null!;
+    private OptionButton _alignment = null!;
+    private OptionButton _fillMode = null!;
+    private OptionButton _sortOrder = null!;
+    private OptionButton _sortDirection = null!;
     private OptionButton _monitor = null!;
     private OptionButton _mode = null!;
     private LineEdit _hotkey = null!;
@@ -44,6 +51,7 @@ public partial class SettingsPage : ManagerPage
         column.AddChild(SizeSection());
         column.AddChild(GoogleSection());
         column.AddChild(LookSection());
+        column.AddChild(ShelvesSection());
         column.AddChild(DesktopSection());
         AddChild(Ui.Scroll(column));
     }
@@ -122,11 +130,89 @@ public partial class SettingsPage : ManagerPage
 
         _decorations = new CheckBox { Text = "Plants, candles, bookends and little figures in empty shelf space" };
         _decorations.Toggled += _ => Changed();
-        Ui.AddField(form, "Decorations", _decorations);
+        var categoriesFlow = new HFlowContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        categoriesFlow.AddThemeConstantOverride("v_separation", 4);
+        foreach (var (category, label) in new[]
+                 {
+                     (DecorationCategories.Bookends, "Bookends"),
+                     (DecorationCategories.Plants, "Plants"),
+                     (DecorationCategories.Lights, "Lights & candles"),
+                     (DecorationCategories.Ornaments, "Ornaments"),
+                     (DecorationCategories.BrickFigures, "Brick figures"),
+                 })
+        {
+            var checkBox = new CheckBox { Text = label };
+            checkBox.Toggled += _ => Changed();
+            _decorationCategories.Add((category, checkBox));
+            categoriesFlow.AddChild(checkBox);
+        }
+
+        var categoriesIndent = new MarginContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        categoriesIndent.AddThemeConstantOverride("margin_left", 24);
+        categoriesIndent.AddChild(categoriesFlow);
+        Ui.AddField(form, "Decorations", Ui.Column(6, _decorations, categoriesIndent));
 
         _spineDirection = Ui.Options([("Top to bottom (English style)", (int)SpineTextDirection.TopToBottom), ("Bottom to top (Bulgarian style)", (int)SpineTextDirection.BottomToTop)], 0);
         _spineDirection.ItemSelected += _ => Changed();
         Ui.AddField(form, "Spine text", _spineDirection);
+        return panel;
+    }
+
+    private PanelContainer ShelvesSection()
+    {
+        var panel = new PanelContainer();
+        var column = Ui.Column(10);
+        panel.AddChild(column);
+        column.AddChild(Ui.Label("Shelves & Bookcases", "Subheading"));
+        var form = Ui.Form();
+        column.AddChild(form);
+
+        _bookcaseStyle = Ui.Options(
+            new[] { (BookcaseStyle.Auto.DisplayName(), (int)BookcaseStyle.Auto) }
+                .Concat(BookcaseStyles.Concrete.Select(style => (style.DisplayName(), (int)style))),
+            (int)BookcaseStyle.Auto);
+        _bookcaseStyle.ItemSelected += _ => Changed();
+        Ui.AddField(form, "Bookcase style", _bookcaseStyle);
+
+        _alignment = Ui.Options(
+            [
+                ("Alternating (left / right)", (int)ShelfAlignment.Alternating),
+                ("Left", (int)ShelfAlignment.Left),
+                ("Right", (int)ShelfAlignment.Right),
+                ("Centred", (int)ShelfAlignment.Center),
+            ],
+            (int)ShelfAlignment.Alternating);
+        _alignment.ItemSelected += _ => Changed();
+        Ui.AddField(form, "Row alignment", _alignment);
+
+        _fillMode = Ui.Options(
+            [
+                ("Spread evenly across shelves", (int)ShelfFillMode.Spread),
+                ("Fill from top shelf", (int)ShelfFillMode.TopDown),
+            ],
+            (int)ShelfFillMode.Spread);
+        _fillMode.ItemSelected += _ => Changed();
+        Ui.AddField(form, "Shelf fill", _fillMode);
+
+        _sortOrder = Ui.Options(
+            [
+                ("Spine colour (rainbow)", (int)ShelfSortOrder.Rainbow),
+                ("Author", (int)ShelfSortOrder.Author),
+                ("Title", (int)ShelfSortOrder.Title),
+                ("Height", (int)ShelfSortOrder.Height),
+            ],
+            (int)ShelfSortOrder.Rainbow);
+        _sortOrder.ItemSelected += _ => Changed();
+        Ui.AddField(form, "Book order", _sortOrder);
+
+        _sortDirection = Ui.Options(
+            [
+                ("Ascending (A–Z / left to right)", (int)SortDirection.Ascending),
+                ("Descending (Z–A / right to left)", (int)SortDirection.Descending),
+            ],
+            (int)SortDirection.Ascending);
+        _sortDirection.ItemSelected += _ => Changed();
+        Ui.AddField(form, "Order direction", _sortDirection);
         return panel;
     }
 
@@ -181,7 +267,18 @@ public partial class SettingsPage : ManagerPage
         _opacity.Editable = background.Style == BackgroundStyle.SeeThrough;
         _opacityValue.Text = $"{background.OpacityPercent} % tint";
         _decorations.ButtonPressed = settings.ShowDecorations;
+        foreach (var (category, checkBox) in _decorationCategories)
+        {
+            checkBox.ButtonPressed = (settings.DecorationCategories & category) != 0;
+            checkBox.Disabled = !settings.ShowDecorations;
+        }
+
         _spineDirection.Select(_spineDirection.GetItemIndex((int)settings.SpineTextDirection));
+        _bookcaseStyle.Select(Math.Max(0, _bookcaseStyle.GetItemIndex((int)settings.GlobalBookcaseStyle)));
+        _alignment.Select(Math.Max(0, _alignment.GetItemIndex((int)settings.ShelfAlignment)));
+        _fillMode.Select(Math.Max(0, _fillMode.GetItemIndex((int)settings.ShelfFillMode)));
+        _sortOrder.Select(Math.Max(0, _sortOrder.GetItemIndex((int)settings.ShelfSortOrder)));
+        _sortDirection.Select(Math.Max(0, _sortDirection.GetItemIndex((int)settings.SortDirection)));
         var monitorIndex = settings.MonitorDevice is null ? AutoMonitor : _monitors.ToList().FindIndex(m => string.Equals(m.Device, settings.MonitorDevice, StringComparison.OrdinalIgnoreCase));
         _monitor.Select(Math.Max(0, _monitor.GetItemIndex(monitorIndex)));
         _mode.Select(_mode.GetItemIndex((int)settings.Mode));
@@ -208,7 +305,13 @@ public partial class SettingsPage : ManagerPage
             Mood = mood,
             CustomColor = _custom.Color.ToRgb(),
             ShowDecorations = _decorations.ButtonPressed,
+            DecorationCategories = SelectedDecorationCategories(),
             SpineTextDirection = (SpineTextDirection)_spineDirection.GetSelectedId(),
+            GlobalBookcaseStyle = (BookcaseStyle)_bookcaseStyle.GetSelectedId(),
+            ShelfAlignment = (ShelfAlignment)_alignment.GetSelectedId(),
+            ShelfFillMode = (ShelfFillMode)_fillMode.GetSelectedId(),
+            ShelfSortOrder = (ShelfSortOrder)_sortOrder.GetSelectedId(),
+            SortDirection = (SortDirection)_sortDirection.GetSelectedId(),
             MonitorDevice = monitorId == AutoMonitor ? null : _monitors[monitorId].Device,
             MonitorIndex = monitorId == AutoMonitor ? null : monitorId,
             Mode = (DisplayMode)_mode.GetSelectedId(),
@@ -237,6 +340,20 @@ public partial class SettingsPage : ManagerPage
 
         Root.Toast("Settings saved.");
         Load(Context.Settings);
+    }
+
+    private DecorationCategories SelectedDecorationCategories()
+    {
+        var categories = DecorationCategories.None;
+        foreach (var (category, checkBox) in _decorationCategories)
+        {
+            if (checkBox.ButtonPressed)
+            {
+                categories |= category;
+            }
+        }
+
+        return categories;
     }
 
     private void SaveKey()

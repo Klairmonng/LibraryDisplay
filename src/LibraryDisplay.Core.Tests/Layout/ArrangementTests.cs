@@ -336,4 +336,360 @@ public sealed class DecorationPlannerTests
         Assert.Empty(ShelfLayout.ComputeLibrary(books, genres, Spec)[0].Decorations);
         Assert.NotEmpty(ShelfLayout.ComputeLibrary(books, genres, Spec, decorate: true)[0].Decorations);
     }
+
+    [Fact]
+    public void CategoryOf_EveryDecorationKind_MapsToSingleCategoryFlag()
+    {
+        foreach (var kind in Enum.GetValues<DecorationKind>())
+        {
+            var category = DecorationCatalog.CategoryOf(kind);
+            Assert.NotEqual(DecorationCategories.None, category);
+            Assert.True(DecorationCategories.All.HasFlag(category));
+        }
+
+        Assert.Equal(DecorationCategories.Bookends, DecorationCatalog.CategoryOf(DecorationKind.Bookend));
+        Assert.Equal(DecorationCategories.Plants, DecorationCatalog.CategoryOf(DecorationKind.Plant));
+        Assert.Equal(DecorationCategories.Plants, DecorationCatalog.CategoryOf(DecorationKind.Succulent));
+        Assert.Equal(DecorationCategories.Lights, DecorationCatalog.CategoryOf(DecorationKind.Candles));
+        Assert.Equal(DecorationCategories.Lights, DecorationCatalog.CategoryOf(DecorationKind.Lamp));
+        Assert.Equal(DecorationCategories.Ornaments, DecorationCatalog.CategoryOf(DecorationKind.Globe));
+        Assert.Equal(DecorationCategories.Ornaments, DecorationCatalog.CategoryOf(DecorationKind.Hourglass));
+        Assert.Equal(DecorationCategories.Ornaments, DecorationCatalog.CategoryOf(DecorationKind.Frame));
+        Assert.Equal(DecorationCategories.Ornaments, DecorationCatalog.CategoryOf(DecorationKind.BookStack));
+        Assert.Equal(DecorationCategories.BrickFigures, DecorationCatalog.CategoryOf(DecorationKind.BrickSnowman));
+        Assert.Equal(DecorationCategories.BrickFigures, DecorationCatalog.CategoryOf(DecorationKind.BrickTree));
+        Assert.Equal(DecorationCategories.BrickFigures, DecorationCatalog.CategoryOf(DecorationKind.BrickRobot));
+        Assert.Equal(DecorationCategories.BrickFigures, DecorationCatalog.CategoryOf(DecorationKind.BrickDuck));
+    }
+
+    [Fact]
+    public void Plan_CategoryFiltering_RespectsSelectedFlags()
+    {
+        var books = SpreadBooks(11);
+
+        Assert.Empty(DecorationPlanner.Plan(1, 1, books, Spec, DecorationCategories.None));
+
+        var onlyBookends = DecorationPlanner.Plan(1, 1, books, Spec, DecorationCategories.Bookends);
+        Assert.NotEmpty(onlyBookends);
+        Assert.All(onlyBookends, d => Assert.Equal(DecorationKind.Bookend, d.Kind));
+
+        var onlyPlants = DecorationPlanner.Plan(1, 1, books, Spec, DecorationCategories.Plants);
+        Assert.NotEmpty(onlyPlants);
+        Assert.All(onlyPlants, d => Assert.Equal(DecorationCategories.Plants, DecorationCatalog.CategoryOf(d.Kind)));
+
+        var lightsAndBricks = DecorationPlanner.Plan(1, 1, books, Spec, DecorationCategories.Lights | DecorationCategories.BrickFigures);
+        Assert.NotEmpty(lightsAndBricks);
+        Assert.All(lightsAndBricks, d =>
+            Assert.True((DecorationCategories.Lights | DecorationCategories.BrickFigures).HasFlag(DecorationCatalog.CategoryOf(d.Kind))));
+    }
+
+    [Fact]
+    public void Plan_CenteredRun_PlacesBookendsAndDecorationsOnBothSidesWithoutOverlap()
+    {
+        var books = ShelfLayout.Spread(
+            Enumerable.Range(1, 10).Select(i => ((long)i, new BookSize(215, 135, 25))),
+            Spec,
+            ShelfAlignment.Center);
+
+        var decorations = DecorationPlanner.Plan(5, 1, books, Spec, DecorationCategories.All, BookcaseStyle.ClassicOak);
+
+        for (var shelf = 0; shelf < Spec.ShelfCount; shelf++)
+        {
+            var run = books.Where(b => b.Shelf == shelf).ToList();
+            var runLeft = run.Min(b => b.XMm);
+            var runRight = run.Max(b => b.XMm + b.ShelfThicknessMm);
+            var shelfDecos = decorations.Where(d => d.Shelf == shelf).ToList();
+
+            var bookends = shelfDecos.Where(d => d.Kind == DecorationKind.Bookend).ToList();
+            Assert.Equal(2, bookends.Count);
+            Assert.Contains(bookends, b => b.Mirrored && b.XMm + b.WidthMm <= runLeft);
+            Assert.Contains(bookends, b => !b.Mirrored && b.XMm >= runRight);
+
+            var freeStanding = shelfDecos.Where(d => d.Kind != DecorationKind.Bookend).ToList();
+            Assert.Contains(freeStanding, d => d.XMm + d.WidthMm <= runLeft);
+            Assert.Contains(freeStanding, d => d.XMm >= runRight);
+            Assert.Equal(freeStanding.Count, freeStanding.Select(d => d.Kind).Distinct().Count());
+        }
+
+        foreach (var d in decorations)
+        {
+            Assert.InRange(d.XMm, -1e-6, Spec.InnerWidthMm - d.WidthMm + 1e-6);
+            Assert.DoesNotContain(books, b => b.UnitIndex == d.UnitIndex && b.Shelf == d.Shelf
+                && b.XMm < d.XMm + d.WidthMm - 1e-6 && d.XMm < b.XMm + b.ShelfThicknessMm - 1e-6);
+            Assert.DoesNotContain(decorations, o => !ReferenceEquals(o, d) && o.UnitIndex == d.UnitIndex && o.Shelf == d.Shelf
+                && o.XMm < d.XMm + d.WidthMm - 1e-6 && d.XMm < o.XMm + o.WidthMm - 1e-6);
+        }
+    }
+
+    [Fact]
+    public void PoolFor_ConcreteStyles_HaveDistinctWeightsAndShiftDistribution()
+    {
+        Assert.Equal(DecorationCatalog.Pool, DecorationCatalog.PoolFor(BookcaseStyle.Auto));
+        Assert.Equal(DecorationCatalog.Pool, DecorationCatalog.PoolFor(BookcaseStyle.ClassicOak));
+        foreach (var style in BookcaseStyles.Concrete)
+        {
+            Assert.NotEmpty(DecorationCatalog.PoolFor(style));
+        }
+
+        int CountKind(BookcaseStyle style, DecorationKind kind) =>
+            Enumerable.Range(1, 60)
+                .SelectMany(genreId => DecorationPlanner.Plan(genreId, 1, [], Spec, DecorationCategories.All, style))
+                .Count(d => d.Kind == kind);
+
+        Assert.True(CountKind(BookcaseStyle.Gothic, DecorationKind.Candles) > CountKind(BookcaseStyle.SciFi, DecorationKind.Candles));
+        Assert.True(CountKind(BookcaseStyle.SciFi, DecorationKind.BrickRobot) > CountKind(BookcaseStyle.Modern, DecorationKind.BrickRobot));
+        Assert.True(CountKind(BookcaseStyle.Modern, DecorationKind.Plant) > CountKind(BookcaseStyle.SciFi, DecorationKind.Plant));
+        Assert.True(CountKind(BookcaseStyle.DarkStudy, DecorationKind.Globe) > CountKind(BookcaseStyle.Modern, DecorationKind.Globe));
+    }
+}
+
+public sealed class ShelfLayoutOptionsTests
+{
+    private static readonly BookcaseUnitSpec Spec = BookcaseUnitSpec.Default;
+
+    private static IEnumerable<(long, BookSize)> SizedBooks(int count, double thickness = 25) =>
+        Enumerable.Range(1, count).Select(i => ((long)i, new BookSize(215, 135, thickness)));
+
+    private static Book MakeBook(long id, long genreId, string title, string authors, string color, double heightMm = 215, double thicknessMm = 25) => new()
+    {
+        Id = id,
+        Title = title,
+        Authors = authors,
+        Format = BookFormat.Paperback,
+        Source = BookSource.Manual,
+        Dimensions = new Dimensions(heightMm, 135, thicknessMm),
+        SpineColor = Rgb.ParseHex(color),
+        GenreId = genreId,
+        AddedAt = DateTimeOffset.UnixEpoch,
+    };
+
+    [Fact]
+    public void Spread_Alignments_PositionShortRunsAsRequested()
+    {
+        var left = ShelfLayout.Spread(SizedBooks(10), Spec, ShelfAlignment.Left);
+        var right = ShelfLayout.Spread(SizedBooks(10), Spec, ShelfAlignment.Right);
+        var center = ShelfLayout.Spread(SizedBooks(10), Spec, ShelfAlignment.Center);
+
+        foreach (var shelf in left.GroupBy(p => p.Shelf))
+        {
+            Assert.Equal(0, shelf.Min(p => p.XMm), 6);
+        }
+
+        foreach (var shelf in right.GroupBy(p => p.Shelf))
+        {
+            Assert.Equal(Spec.InnerWidthMm, shelf.Max(p => p.XMm + p.ShelfThicknessMm), 6);
+        }
+
+        foreach (var shelf in center.GroupBy(p => p.Shelf))
+        {
+            var leftGap = shelf.Min(p => p.XMm);
+            var rightGap = Spec.InnerWidthMm - shelf.Max(p => p.XMm + p.ShelfThicknessMm);
+            Assert.Equal(leftGap, rightGap, 6);
+            Assert.True(leftGap > 100);
+        }
+    }
+
+    [Fact]
+    public void Spread_NearlyFullShelf_StaysLeftAlignedInAllModes()
+    {
+        // 30 * 25 mm + 29 * 1.5 mm = 793.5 mm >= 0.8 * 900 (720 mm)
+        var books = SizedBooks(30).ToList();
+        var smallSpec = Spec with { ShelfCount = 1 };
+
+        foreach (var alignment in Enum.GetValues<ShelfAlignment>())
+        {
+            var placements = ShelfLayout.Spread(books, smallSpec, alignment);
+            Assert.Equal(0, placements.Min(p => p.XMm), 6);
+        }
+    }
+
+    [Fact]
+    public void Arrange_AppliesAlignmentToManualShelves()
+    {
+        var slots = new Dictionary<long, ShelfSlot> { [1] = new(0, 0), [2] = new(1, 0) };
+
+        var centered = ShelfLayout.Arrange(SizedBooks(2, 40), slots, Spec, ShelfAlignment.Center);
+
+        Assert.All(centered, p => Assert.Equal((Spec.InnerWidthMm - 40) / 2.0, p.XMm, 6));
+    }
+
+    [Fact]
+    public void ComputeLibrary_TopDownFillMode_PacksTopShelfFirstAndAligns()
+    {
+        var genre = new Genre(1, "Classics", 0, [], false);
+        var books = Enumerable.Range(1, 5).Select(i => MakeBook(i, 1, $"Book {i}", "Author", "#7A1F1F")).ToList();
+        var options = ShelfLayoutOptions.Default with
+        {
+            FillMode = ShelfFillMode.TopDown,
+            Alignment = ShelfAlignment.Right,
+        };
+
+        var section = ShelfLayout.ComputeLibrary(books, [genre], Spec, options).Single();
+
+        Assert.All(section.Placements, p => Assert.Equal(0, p.Shelf));
+        Assert.Equal(Spec.InnerWidthMm, section.Placements.Max(p => p.XMm + p.ShelfThicknessMm), 6);
+    }
+
+    [Fact]
+    public void ComputeLibrary_SortByAuthor_FoldsCyrillicPutsEmptyLastAndReversesDescending()
+    {
+        var genre = new Genre(1, "Класика", 0, [], false);
+        var books = new[]
+        {
+            MakeBook(1, 1, "Без автор", "   ", "#111111"),
+            MakeBook(2, 1, "Тютюн", "димитър димов", "#222222"),
+            MakeBook(3, 1, "Под игото", "ИВАН ВАЗОВ", "#333333"),
+            MakeBook(4, 1, "Немили-недраги", "Иван Вазов", "#444444"),
+        };
+
+        var asc = ShelfLayout.ComputeLibrary(books, [genre], Spec, ShelfLayoutOptions.Default with
+        {
+            FillMode = ShelfFillMode.TopDown,
+            SortOrder = ShelfSortOrder.Author,
+            SortDirection = SortDirection.Ascending,
+        }).Single();
+
+        // д (димитър димов) < и (иван вазов: немили-недраги < под игото) < empty author
+        Assert.Equal([2L, 4L, 3L, 1L], asc.Placements.Select(p => p.BookId));
+
+        var desc = ShelfLayout.ComputeLibrary(books, [genre], Spec, ShelfLayoutOptions.Default with
+        {
+            FillMode = ShelfFillMode.TopDown,
+            SortOrder = ShelfSortOrder.Author,
+            SortDirection = SortDirection.Descending,
+        }).Single();
+
+        Assert.Equal([1L, 3L, 4L, 2L], desc.Placements.Select(p => p.BookId));
+    }
+
+    [Fact]
+    public void ComputeLibrary_SortByTitle_FoldsCyrillicAndLatinAndReversesDescending()
+    {
+        var genre = new Genre(1, "Поезия", 0, [], false);
+        var books = new[]
+        {
+            MakeBook(1, 1, "Яворов", "A", "#111111"),
+            MakeBook(2, 1, "азбука", "A", "#222222"),
+            MakeBook(3, 1, "Ábsalom", "A", "#333333"),
+            MakeBook(4, 1, "Beta", "A", "#444444"),
+            MakeBook(5, 1, "Азбука", "A", "#555555"),
+        };
+
+        var asc = ShelfLayout.ComputeLibrary(books, [genre], Spec, ShelfLayoutOptions.Default with
+        {
+            FillMode = ShelfFillMode.TopDown,
+            SortOrder = ShelfSortOrder.Title,
+            SortDirection = SortDirection.Ascending,
+        }).Single();
+
+        // Folded ordinal: "absalom" (3), "beta" (4), "азбука" (2 then 5 by Id), "яворов" (1)
+        Assert.Equal([3L, 4L, 2L, 5L, 1L], asc.Placements.Select(p => p.BookId));
+
+        var desc = ShelfLayout.ComputeLibrary(books, [genre], Spec, ShelfLayoutOptions.Default with
+        {
+            FillMode = ShelfFillMode.TopDown,
+            SortOrder = ShelfSortOrder.Title,
+            SortDirection = SortDirection.Descending,
+        }).Single();
+
+        Assert.Equal([1L, 5L, 2L, 4L, 3L], desc.Placements.Select(p => p.BookId));
+    }
+
+    [Fact]
+    public void ComputeLibrary_SortByHeight_TieBreaksByThicknessThenIdAndReversesDescending()
+    {
+        var genre = new Genre(1, "Other", 0, [], true);
+        var books = new[]
+        {
+            MakeBook(1, 1, "Tall", "A", "#111111", heightMm: 240, thicknessMm: 20),
+            MakeBook(2, 1, "MidThick", "A", "#222222", heightMm: 200, thicknessMm: 35),
+            MakeBook(3, 1, "MidThinB", "A", "#333333", heightMm: 200, thicknessMm: 18),
+            MakeBook(4, 1, "MidThinA", "A", "#444444", heightMm: 200, thicknessMm: 18),
+            MakeBook(5, 1, "Short", "A", "#555555", heightMm: 170, thicknessMm: 25),
+        };
+
+        var asc = ShelfLayout.ComputeLibrary(books, [genre], Spec, ShelfLayoutOptions.Default with
+        {
+            FillMode = ShelfFillMode.TopDown,
+            SortOrder = ShelfSortOrder.Height,
+            SortDirection = SortDirection.Ascending,
+        }).Single();
+
+        Assert.Equal([5L, 3L, 4L, 2L, 1L], asc.Placements.Select(p => p.BookId));
+
+        var desc = ShelfLayout.ComputeLibrary(books, [genre], Spec, ShelfLayoutOptions.Default with
+        {
+            FillMode = ShelfFillMode.TopDown,
+            SortOrder = ShelfSortOrder.Height,
+            SortDirection = SortDirection.Descending,
+        }).Single();
+
+        Assert.Equal([1L, 2L, 4L, 3L, 5L], desc.Placements.Select(p => p.BookId));
+    }
+
+    [Fact]
+    public void ComputeLibrary_RainbowDescending_ReversesRainbowOrder()
+    {
+        var genre = new Genre(1, "Fantasy", 0, [], false);
+        var books = new[]
+        {
+            MakeBook(1, 1, "Blue", "A", "#0040FF"),
+            MakeBook(2, 1, "Red", "A", "#D01010"),
+            MakeBook(3, 1, "Green", "A", "#10A010"),
+        };
+
+        var asc = ShelfLayout.ComputeLibrary(books, [genre], Spec, ShelfLayoutOptions.Default with
+        {
+            FillMode = ShelfFillMode.TopDown,
+            SortOrder = ShelfSortOrder.Rainbow,
+            SortDirection = SortDirection.Ascending,
+        }).Single();
+
+        var desc = ShelfLayout.ComputeLibrary(books, [genre], Spec, ShelfLayoutOptions.Default with
+        {
+            FillMode = ShelfFillMode.TopDown,
+            SortOrder = ShelfSortOrder.Rainbow,
+            SortDirection = SortDirection.Descending,
+        }).Single();
+
+        Assert.Equal(asc.Placements.Select(p => p.BookId).Reverse(), desc.Placements.Select(p => p.BookId));
+    }
+
+    [Fact]
+    public void ComputeLibrary_ResolvesBookcaseStyleAndDecorationCategories()
+    {
+        var genres = new[]
+        {
+            new Genre(1, "Фентъзи", 0, [], false),
+            new Genre(2, "Поезия", 1, [], false) { Style = BookcaseStyle.DarkStudy },
+            new Genre(3, "Other", 2, [], true),
+        };
+        var books = new[]
+        {
+            MakeBook(1, 1, "A", "Author", "#AA2222"),
+            MakeBook(2, 2, "B", "Author", "#22AA22"),
+            MakeBook(3, 3, "C", "Author", "#2222AA"),
+        };
+
+        var autoSections = ShelfLayout.ComputeLibrary(books, genres, Spec, ShelfLayoutOptions.Default with
+        {
+            ShowDecorations = true,
+            DecorationCategories = DecorationCategories.Bookends,
+        });
+
+        Assert.Equal(BookcaseStyle.Gothic, autoSections[0].ResolvedStyle);
+        Assert.Equal(BookcaseStyle.DarkStudy, autoSections[1].ResolvedStyle);
+        Assert.Equal(BookcaseStyle.ClassicOak, autoSections[2].ResolvedStyle);
+        Assert.All(autoSections.SelectMany(s => s.Decorations), d => Assert.Equal(DecorationKind.Bookend, d.Kind));
+
+        var overridden = ShelfLayout.ComputeLibrary(books, genres, Spec, ShelfLayoutOptions.Default with
+        {
+            GlobalBookcaseStyle = BookcaseStyle.SciFi,
+            ShowDecorations = true,
+            DecorationCategories = DecorationCategories.None,
+        });
+
+        Assert.All(overridden, s => Assert.Equal(BookcaseStyle.SciFi, s.ResolvedStyle));
+        Assert.All(overridden, s => Assert.Empty(s.Decorations));
+    }
 }

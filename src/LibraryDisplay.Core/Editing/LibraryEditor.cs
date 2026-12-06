@@ -33,6 +33,7 @@ public sealed partial class LibraryEditor
 
     public BookRepository Books { get; }
     public GenreRepository Genres { get; }
+    public ShelfOrderRepository ShelfOrder => _shelfOrder;
 
     /// <summary>Books already in the library with the same ISBN-13 and format (spec §4.1 duplicate check).</summary>
     public IReadOnlyList<Book> FindDuplicates(BookDraft draft, long? exceptId = null)
