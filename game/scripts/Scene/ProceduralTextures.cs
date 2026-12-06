@@ -73,21 +73,24 @@ public static class ProceduralTextures
         return SobelNormal(heights, size, size, strength: 2.0f);
     }
 
-    /// <summary>Subtle horizontal stacked-page striations with warm micro-grain (lines run along u, stack across v).</summary>
+    /// <summary>
+    /// Subtle stacked-page striations with warm micro-grain: sheets stack across u (book thickness X) so page lines
+    /// run vertically along the fore-edge and front-to-back along top/bottom edges, parallel to the covers.
+    /// </summary>
     public static ImageTexture PageEdges(int width = 128, int height = 128)
     {
         using var image = Image.CreateEmpty(width, height, false, Image.Format.Rgb8);
-        for (var y = 0; y < height; y++)
+        for (var x = 0; x < width; x++)
         {
-            var v = (float)y / height;
-            var primary = Mathf.Sin(v * Mathf.Tau * 22f) * 0.032f;
-            var fine = Mathf.Sin((v * Mathf.Tau * 47f) + 0.7f) * 0.018f;
-            var sheetJitter = (Hash01(0, y, 41) - 0.5f) * 0.055f;
-            for (var x = 0; x < width; x++)
+            var u = (float)x / width;
+            var primary = Mathf.Sin(u * Mathf.Tau * 22f) * 0.032f;
+            var fine = Mathf.Sin((u * Mathf.Tau * 47f) + 0.7f) * 0.018f;
+            var sheetJitter = (Hash01(x, 0, 41) - 0.5f) * 0.055f;
+            for (var y = 0; y < height; y++)
             {
-                var u = (float)x / width;
+                var v = (float)y / height;
                 var grain = (Hash01(x, y, 53) - 0.5f) * 0.032f;
-                var mottling = (Noise(u * 4f, v * 8f, 61, 4, 8) - 0.5f) * 0.028f;
+                var mottling = (Noise(u * 8f, v * 4f, 61, 8, 4) - 0.5f) * 0.028f;
                 var value = Mathf.Clamp(0.935f + primary + fine + sheetJitter + grain + mottling, 0.82f, 1f);
                 // Faintly warmer in the shaded grooves between page signatures.
                 var warmth = (1f - value) * 0.14f;

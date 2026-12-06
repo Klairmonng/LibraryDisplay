@@ -54,7 +54,7 @@ public sealed class SceneMaterials : IDisposable
             var (hex, roughness) = PageTints[i];
             var page = Lit(new Color(hex), roughness);
             page.AlbedoTexture = PageEdges;
-            page.Uv1Scale = new Vector3(4, 16, 1);
+            page.Uv1Scale = new Vector3(16, 4, 1);
             _pageVariants[i] = Track(page);
         }
 
