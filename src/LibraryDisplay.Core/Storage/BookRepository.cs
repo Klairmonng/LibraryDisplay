@@ -10,7 +10,17 @@ public sealed class BookRepository(LibraryDatabase database)
     private const string Columns =
         "id, title, subtitle, authors, language, format, isbn13, isbn10, source, source_ref, page_count, " +
         "height_mm, width_mm, thickness_mm, cover_file, spine_color, spine_color_manual, genre_id, summary, " +
-        "summary_manual, description_raw, added_at";
+        "summary_manual, description_raw, added_at, reading_status";
+
+    private const string InsertSql = """
+        INSERT INTO books (title, subtitle, authors, language, format, isbn13, isbn10, source, source_ref, page_count,
+          height_mm, width_mm, thickness_mm, cover_file, spine_color, spine_color_manual, genre_id, summary,
+          summary_manual, description_raw, added_at, reading_status)
+        VALUES ($title, $subtitle, $authors, $language, $format, $isbn13, $isbn10, $source, $source_ref, $page_count,
+          $height_mm, $width_mm, $thickness_mm, $cover_file, $spine_color, $spine_color_manual, $genre_id, $summary,
+          $summary_manual, $description_raw, $added_at, $reading_status)
+        RETURNING id
+        """;
 
     public IReadOnlyList<Book> GetAll()
     {
@@ -47,17 +57,38 @@ public sealed class BookRepository(LibraryDatabase database)
         ArgumentNullException.ThrowIfNull(book);
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = """
-            INSERT INTO books (title, subtitle, authors, language, format, isbn13, isbn10, source, source_ref, page_count,
-              height_mm, width_mm, thickness_mm, cover_file, spine_color, spine_color_manual, genre_id, summary,
-              summary_manual, description_raw, added_at)
-            VALUES ($title, $subtitle, $authors, $language, $format, $isbn13, $isbn10, $source, $source_ref, $page_count,
-              $height_mm, $width_mm, $thickness_mm, $cover_file, $spine_color, $spine_color_manual, $genre_id, $summary,
-              $summary_manual, $description_raw, $added_at)
-            RETURNING id
-            """;
+        command.CommandText = InsertSql;
         Bind(command, book);
         return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Inserts all <paramref name="books"/> in one SQLite transaction and returns their new ids in order.</summary>
+    public IReadOnlyList<long> InsertMany(IReadOnlyList<Book> books)
+    {
+        ArgumentNullException.ThrowIfNull(books);
+        if (books.Count == 0)
+        {
+            return [];
+        }
+
+        using var connection = database.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = InsertSql;
+        var parameters = PrepareInsertParameters(command);
+        command.Prepare();
+
+        var ids = new List<long>(books.Count);
+        foreach (var book in books)
+        {
+            ArgumentNullException.ThrowIfNull(book);
+            SetParameters(parameters, book);
+            ids.Add(Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture));
+        }
+
+        transaction.Commit();
+        return ids;
     }
 
     public void Update(Book book)
@@ -71,7 +102,7 @@ public sealed class BookRepository(LibraryDatabase database)
               page_count = $page_count, height_mm = $height_mm, width_mm = $width_mm, thickness_mm = $thickness_mm,
               cover_file = $cover_file, spine_color = $spine_color, spine_color_manual = $spine_color_manual,
               genre_id = $genre_id, summary = $summary, summary_manual = $summary_manual,
-              description_raw = $description_raw, added_at = $added_at
+              description_raw = $description_raw, added_at = $added_at, reading_status = $reading_status
             WHERE id = $id
             """;
         Bind(command, book);
@@ -93,6 +124,29 @@ public sealed class BookRepository(LibraryDatabase database)
         command.ExecuteNonQuery();
     }
 
+    /// <summary>Moves a book between Owned and To Be Read while preserving its genre.</summary>
+    public void SetReadingStatus(long id, ReadingStatus status)
+    {
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE books SET reading_status = $status WHERE id = $id";
+        command.Parameters.AddWithValue("$id", id);
+        command.Parameters.AddWithValue("$status", status.ToDbValue());
+        if (command.ExecuteNonQuery() != 1)
+        {
+            throw new KeyNotFoundException($"Book {id} does not exist.");
+        }
+    }
+
+    /// <summary>Books missing a cover image or summary (for resumable background enrichment), ordered by id.</summary>
+    public IReadOnlyList<Book> GetNeedingEnrichment()
+    {
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT {Columns} FROM books WHERE cover_file IS NULL OR cover_file = '' OR (summary = '' AND summary_manual = 0) ORDER BY id";
+        return ReadAll(command);
+    }
+
     /// <summary>Returns false when the book did not exist.</summary>
     public bool Delete(long id)
     {
@@ -105,31 +159,89 @@ public sealed class BookRepository(LibraryDatabase database)
 
     private static void Bind(SqliteCommand command, Book book)
     {
+        var p = PrepareInsertParameters(command);
+        SetParameters(p, book);
+    }
+
+    private static InsertParameters PrepareInsertParameters(SqliteCommand command)
+    {
         var p = command.Parameters;
-        p.AddWithValue("$title", book.Title);
-        p.AddWithValue("$subtitle", Nullable(book.Subtitle));
-        p.AddWithValue("$authors", book.Authors);
-        p.AddWithValue("$language", Nullable(book.Language));
-        p.AddWithValue("$format", book.Format.ToDbValue());
-        p.AddWithValue("$isbn13", Nullable(book.Isbn13));
-        p.AddWithValue("$isbn10", Nullable(book.Isbn10));
-        p.AddWithValue("$source", book.Source.ToDbValue());
-        p.AddWithValue("$source_ref", Nullable(book.SourceRef));
-        p.AddWithValue("$page_count", (object?)book.PageCount ?? DBNull.Value);
-        p.AddWithValue("$height_mm", (object?)book.Dimensions.HeightMm ?? DBNull.Value);
-        p.AddWithValue("$width_mm", (object?)book.Dimensions.WidthMm ?? DBNull.Value);
-        p.AddWithValue("$thickness_mm", (object?)book.Dimensions.ThicknessMm ?? DBNull.Value);
-        p.AddWithValue("$cover_file", Nullable(book.CoverFile));
-        p.AddWithValue("$spine_color", book.SpineColor.ToHex());
-        p.AddWithValue("$spine_color_manual", book.SpineColorManual ? 1 : 0);
-        p.AddWithValue("$genre_id", book.GenreId);
-        p.AddWithValue("$summary", book.Summary);
-        p.AddWithValue("$summary_manual", book.SummaryManual ? 1 : 0);
-        p.AddWithValue("$description_raw", Nullable(book.DescriptionRaw));
-        p.AddWithValue("$added_at", book.AddedAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture));
+        return new InsertParameters(
+            p.Add("$title", SqliteType.Text),
+            p.Add("$subtitle", SqliteType.Text),
+            p.Add("$authors", SqliteType.Text),
+            p.Add("$language", SqliteType.Text),
+            p.Add("$format", SqliteType.Text),
+            p.Add("$isbn13", SqliteType.Text),
+            p.Add("$isbn10", SqliteType.Text),
+            p.Add("$source", SqliteType.Text),
+            p.Add("$source_ref", SqliteType.Text),
+            p.Add("$page_count", SqliteType.Integer),
+            p.Add("$height_mm", SqliteType.Real),
+            p.Add("$width_mm", SqliteType.Real),
+            p.Add("$thickness_mm", SqliteType.Real),
+            p.Add("$cover_file", SqliteType.Text),
+            p.Add("$spine_color", SqliteType.Text),
+            p.Add("$spine_color_manual", SqliteType.Integer),
+            p.Add("$genre_id", SqliteType.Integer),
+            p.Add("$summary", SqliteType.Text),
+            p.Add("$summary_manual", SqliteType.Integer),
+            p.Add("$description_raw", SqliteType.Text),
+            p.Add("$added_at", SqliteType.Text),
+            p.Add("$reading_status", SqliteType.Text));
+    }
+
+    private static void SetParameters(InsertParameters p, Book book)
+    {
+        p.Title.Value = book.Title;
+        p.Subtitle.Value = Nullable(book.Subtitle);
+        p.Authors.Value = book.Authors;
+        p.Language.Value = Nullable(book.Language);
+        p.Format.Value = book.Format.ToDbValue();
+        p.Isbn13.Value = Nullable(book.Isbn13);
+        p.Isbn10.Value = Nullable(book.Isbn10);
+        p.Source.Value = book.Source.ToDbValue();
+        p.SourceRef.Value = Nullable(book.SourceRef);
+        p.PageCount.Value = (object?)book.PageCount ?? DBNull.Value;
+        p.HeightMm.Value = (object?)book.Dimensions.HeightMm ?? DBNull.Value;
+        p.WidthMm.Value = (object?)book.Dimensions.WidthMm ?? DBNull.Value;
+        p.ThicknessMm.Value = (object?)book.Dimensions.ThicknessMm ?? DBNull.Value;
+        p.CoverFile.Value = Nullable(book.CoverFile);
+        p.SpineColor.Value = book.SpineColor.ToHex();
+        p.SpineColorManual.Value = book.SpineColorManual ? 1 : 0;
+        p.GenreId.Value = book.GenreId;
+        p.Summary.Value = book.Summary;
+        p.SummaryManual.Value = book.SummaryManual ? 1 : 0;
+        p.DescriptionRaw.Value = Nullable(book.DescriptionRaw);
+        p.AddedAt.Value = book.AddedAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
+        p.ReadingStatus.Value = book.ReadingStatus.ToDbValue();
 
         static object Nullable(string? value) => value is null ? DBNull.Value : value;
     }
+
+    private sealed record InsertParameters(
+        SqliteParameter Title,
+        SqliteParameter Subtitle,
+        SqliteParameter Authors,
+        SqliteParameter Language,
+        SqliteParameter Format,
+        SqliteParameter Isbn13,
+        SqliteParameter Isbn10,
+        SqliteParameter Source,
+        SqliteParameter SourceRef,
+        SqliteParameter PageCount,
+        SqliteParameter HeightMm,
+        SqliteParameter WidthMm,
+        SqliteParameter ThicknessMm,
+        SqliteParameter CoverFile,
+        SqliteParameter SpineColor,
+        SqliteParameter SpineColorManual,
+        SqliteParameter GenreId,
+        SqliteParameter Summary,
+        SqliteParameter SummaryManual,
+        SqliteParameter DescriptionRaw,
+        SqliteParameter AddedAt,
+        SqliteParameter ReadingStatus);
 
     private static List<Book> ReadAll(SqliteCommand command)
     {
@@ -159,6 +271,7 @@ public sealed class BookRepository(LibraryDatabase database)
                 SummaryManual = reader.GetInt64(19) == 1,
                 DescriptionRaw = StringOrNull(reader, 20),
                 AddedAt = DateTimeOffset.Parse(reader.GetString(21), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal),
+                ReadingStatus = ReadingStatuses.FromDbValue(reader.GetString(22)),
             });
         }
 

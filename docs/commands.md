@@ -9,7 +9,7 @@
 | `& $godot --path game` | Display on the monitor from Settings (default: the first non-main monitor), as Settings → Show as says: wallpaper (default) or a borderless window |
 | `& $godot --path game -- --wallpaper` | Display behind the desktop icons, whatever Settings says |
 | `& $godot --path game -- --windowed` | Display in a 1600×900 window on the current screen (wins over everything else) |
-| `& $godot --path game -- --manager` | Manager window (only one at a time; a second launch focuses the first; add `--section add\|library\|genres\|settings` to open or switch to that page) |
+| `& $godot --path game -- --manager` | Manager window (only one at a time; a second launch focuses the first; add `--section add\|library\|import\|genres\|settings` to open or switch to that page) |
 | `--search` | Find-a-book pop-up on its own — not built yet (M5); inside the Display use Ctrl+F or `/` |
 | `--demo` | Use the demo library in `%LOCALAPPDATA%\LibraryDisplay-Demo\` (add to any of the above) |
 | `--data <folder>` | Use another data folder |
@@ -101,12 +101,12 @@ dotnet test --project src/LibraryDisplay.Core.Tests -- --explicit only
 Writes `screenshots\<scenario>.png` and `screenshots\contact-sheet.png`.
 
 - Display: idle, closeup, focus, focus-low, click-focus, drag-hold, drag, multi, last, empty, glide, click-sign,
-  mood-*, hover, pull-mid, inspect, inspect-turned, open, open-kindle, open-audio, search, travel, travel-arrive,
-  seethrough (transparent PNG), seethrough-wallpaper (this PC's wallpaper under the tint),
+  mood-*, hover, pull-mid, inspect, inspect-turned, inspect-back, inspect-paperback, open, open-kindle, open-audio,
+  search, travel, travel-arrive, seethrough (transparent PNG), seethrough-wallpaper (this PC's wallpaper under the tint),
   style-classic, style-study, style-gothic, style-scifi, style-modern,
-  align-left, align-right, align-center, sort-title.
-- Manager: manager, manager-library, manager-library-filter, manager-genres, manager-settings, manager-manual,
-  manager-edit, manager-save, manager-search-en, manager-search-bg, manager-confirm.
+  align-left, align-right, align-center, sort-title, tbr.
+- Manager: manager, manager-library, manager-library-filter, manager-import, manager-genres, manager-settings,
+  manager-manual, manager-edit, manager-save, manager-search-en, manager-search-bg, manager-confirm.
 
 One scenario by hand: `& $godot --path game -- --screenshot idle --out shot.png`.
 

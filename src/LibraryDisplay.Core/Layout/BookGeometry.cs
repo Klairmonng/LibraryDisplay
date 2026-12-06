@@ -68,4 +68,11 @@ public static class BookGeometry
         ArgumentNullException.ThrowIfNull(book);
         return SizeOf(book.Format, book.PageCount, book.Dimensions);
     }
+
+    /// <summary>Estimated physical dimensions from format and page count (for books without measured dimensions).</summary>
+    public static Dimensions Estimate(BookFormat format, int? pageCount)
+    {
+        var size = SizeOf(format, pageCount, default);
+        return new Dimensions(size.HeightMm, size.WidthMm, size.ThicknessMm);
+    }
 }

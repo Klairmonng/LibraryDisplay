@@ -431,6 +431,27 @@ public sealed class CoverDownloaderTests
 
         Assert.Equal(LookupStatus.NotFound, result.Status);
     }
+
+    [Fact]
+    public async Task DownloadAsync_ExceedsCacheLimit_EvictsOldestEntry()
+    {
+        var handler = new FakeHandler().Route("covers.openlibrary.org", () => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent(EditingData.Jpeg),
+        });
+        var downloader = new CoverDownloader(CoverDownloader.CreateDefaultClient(handler), maxCacheEntries: 2);
+        var ct = TestContext.Current.CancellationToken;
+
+        Assert.True((await downloader.DownloadAsync("https://covers.openlibrary.org/b/id/1-L.jpg", ct)).IsOk);
+        Assert.True((await downloader.DownloadAsync("https://covers.openlibrary.org/b/id/2-L.jpg", ct)).IsOk);
+        Assert.True((await downloader.DownloadAsync("https://covers.openlibrary.org/b/id/3-L.jpg", ct)).IsOk); // evicts 1
+
+        Assert.True((await downloader.DownloadAsync("https://covers.openlibrary.org/b/id/2-L.jpg", ct)).IsOk); // cached
+        Assert.Equal(3, handler.Requests.Count);
+
+        Assert.True((await downloader.DownloadAsync("https://covers.openlibrary.org/b/id/1-L.jpg", ct)).IsOk); // evicted -> refetched
+        Assert.Equal(4, handler.Requests.Count);
+    }
 }
 
 public sealed class LibraryFilterTests
@@ -594,6 +615,51 @@ public sealed class LibraryEditorTests : DatabaseTestBase
 
         Assert.False(editor.ShelfOrder.GetAll().ContainsKey(book.Id));
         Assert.Equal(fantasy, Books.Get(book.Id)!.GenreId);
+    }
+
+    [Fact]
+    public void Update_ReadingStatusChanged_ForgetsShelfSlotAndPersistsStatus()
+    {
+        var editor = Editor();
+        var book = editor.Add(Draft(), null);
+        editor.ShelfOrder.SaveGenre(book.GenreId, new Dictionary<long, ShelfSlot> { [book.Id] = new(0, 0) });
+
+        var updated = editor.Update(book.Id, BookDraftFactory.FromBook(book) with { ReadingStatus = ReadingStatus.ToBeRead });
+
+        Assert.Equal(ReadingStatus.ToBeRead, updated.ReadingStatus);
+        Assert.Equal(ReadingStatus.ToBeRead, Books.Get(book.Id)!.ReadingStatus);
+        Assert.False(editor.ShelfOrder.GetAll().ContainsKey(book.Id));
+    }
+
+    [Fact]
+    public void SetReadingStatus_TogglesStatusClearsShelfSlotAndPreservesGenre()
+    {
+        var editor = Editor();
+        var book = editor.Add(Draft(), null);
+        editor.ShelfOrder.SaveGenre(book.GenreId, new Dictionary<long, ShelfSlot> { [book.Id] = new(0, 0) });
+
+        var moved = editor.SetReadingStatus(book.Id, ReadingStatus.ToBeRead);
+
+        Assert.Equal(ReadingStatus.ToBeRead, moved.ReadingStatus);
+        Assert.Equal(book.GenreId, moved.GenreId);
+        Assert.False(editor.ShelfOrder.GetAll().ContainsKey(book.Id));
+        Assert.Equal(ReadingStatus.ToBeRead, Books.Get(book.Id)!.ReadingStatus);
+
+        var restored = editor.SetReadingStatus(book.Id, ReadingStatus.Owned);
+        Assert.Equal(ReadingStatus.Owned, restored.ReadingStatus);
+    }
+
+    [Fact]
+    public void LibraryFilter_ByReadingStatus_FiltersCorrectly()
+    {
+        var editor = Editor();
+        var owned = editor.Add(Draft() with { Title = "Под игото", ReadingStatus = ReadingStatus.Owned }, null);
+        var tbr = editor.Add(Draft() with { Title = "Тютюн", ReadingStatus = ReadingStatus.ToBeRead }, null);
+
+        var all = Books.GetAll();
+        Assert.Equal([owned.Id], LibraryFilter.Apply(all, new LibraryFilterOptions(Status: ReadingStatus.Owned)).Select(b => b.Id));
+        Assert.Equal([tbr.Id], LibraryFilter.Apply(all, new LibraryFilterOptions(Status: ReadingStatus.ToBeRead)).Select(b => b.Id));
+        Assert.Equal(2, LibraryFilter.Apply(all, new LibraryFilterOptions(Status: null)).Count);
     }
 
     [Fact]

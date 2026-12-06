@@ -143,12 +143,42 @@ public sealed class LibraryDatabaseTests : DatabaseTestBase
 
         var migrated = LibraryDatabase.Open(path);
 
-        Assert.Equal(3, migrated.SchemaVersion);
+        Assert.Equal(Migrations.LatestVersion, migrated.SchemaVersion);
         var genres = new GenreRepository(migrated).GetAll();
         Assert.All(genres, g => Assert.Equal(BookcaseStyle.Auto, g.Style));
         var custom = Assert.Single(genres, g => g.Name == "Българска фантастика");
         Assert.Equal(GenreOrder.Manual, custom.Order);
         Assert.Equal(BookcaseStyle.Auto, custom.Style);
+    }
+
+    [Fact]
+    public void Open_V3Database_MigratesToV4PreservingDataAndDefaultingReadingStatus()
+    {
+        var path = Temp.File("v3.db");
+        using (var connection = new SqliteConnection($"Data Source={path};Pooling=False"))
+        {
+            connection.Open();
+            foreach (var migration in Migrations.All.Where(m => m.Version <= 3))
+            {
+                using var tx = connection.BeginTransaction();
+                migration.Apply(connection, tx);
+                LibraryDatabase.ExecuteScalar(connection, $"PRAGMA user_version = {migration.Version}", tx);
+                tx.Commit();
+            }
+
+            LibraryDatabase.ExecuteScalar(connection,
+                """
+                INSERT INTO books (title, authors, format, source, spine_color, genre_id, added_at)
+                VALUES ('Под игото', 'Иван Вазов', 'paperback', 'manual', '#7A1F1F', 1, '2026-12-04T10:30:00Z')
+                """);
+        }
+
+        var migrated = LibraryDatabase.Open(path);
+
+        Assert.Equal(4, migrated.SchemaVersion);
+        var book = Assert.Single(new BookRepository(migrated).GetAll());
+        Assert.Equal("Под игото", book.Title);
+        Assert.Equal(ReadingStatus.Owned, book.ReadingStatus);
     }
 }
 
@@ -244,6 +274,88 @@ public sealed class BookRepositoryTests : DatabaseTestBase
 
         Assert.Equal(title, Books.Get(id)!.Title);
         Assert.Single(Books.GetAll());
+    }
+
+    [Fact]
+    public void InsertThenGet_ToBeReadBook_RoundTripsReadingStatus()
+    {
+        var book = NewBook("Тютюн") with { ReadingStatus = ReadingStatus.ToBeRead };
+
+        var id = Books.Insert(book);
+        var loaded = Books.Get(id);
+
+        Assert.NotNull(loaded);
+        Assert.Equal(ReadingStatus.ToBeRead, loaded.ReadingStatus);
+    }
+
+    [Fact]
+    public void InsertMany_MultipleBooks_InsertsInOrderWithStatuses()
+    {
+        var batch = new[]
+        {
+            NewBook("Под игото") with { ReadingStatus = ReadingStatus.Owned },
+            NewBook("Железният светилник") with { ReadingStatus = ReadingStatus.ToBeRead },
+            NewBook("Dune") with { Authors = "Frank Herbert", Language = "en", ReadingStatus = ReadingStatus.ToBeRead },
+        };
+
+        var ids = Books.InsertMany(batch);
+
+        Assert.Equal(3, ids.Count);
+        Assert.Equal("Под игото", Books.Get(ids[0])!.Title);
+        Assert.Equal(ReadingStatus.Owned, Books.Get(ids[0])!.ReadingStatus);
+        Assert.Equal("Железният светилник", Books.Get(ids[1])!.Title);
+        Assert.Equal(ReadingStatus.ToBeRead, Books.Get(ids[1])!.ReadingStatus);
+        Assert.Equal("Dune", Books.Get(ids[2])!.Title);
+    }
+
+    [Fact]
+    public void InsertMany_EmptyList_ReturnsEmpty()
+    {
+        Assert.Empty(Books.InsertMany([]));
+    }
+
+    [Fact]
+    public void InsertMany_FailureMidBatch_RollsBackEntireTransaction()
+    {
+        var batch = new[]
+        {
+            NewBook("Под игото"),
+            NewBook("Лоша книга", genreId: 99999),
+        };
+
+        Assert.Throws<SqliteException>(() => Books.InsertMany(batch));
+        Assert.Empty(Books.GetAll());
+    }
+
+    [Fact]
+    public void SetReadingStatus_ExistingAndMissing_UpdatesOrThrows()
+    {
+        var id = Books.Insert(NewBook());
+        var originalGenre = Books.Get(id)!.GenreId;
+
+        Books.SetReadingStatus(id, ReadingStatus.ToBeRead);
+        var updated = Books.Get(id)!;
+        Assert.Equal(ReadingStatus.ToBeRead, updated.ReadingStatus);
+        Assert.Equal(originalGenre, updated.GenreId);
+
+        Books.SetReadingStatus(id, ReadingStatus.Owned);
+        Assert.Equal(ReadingStatus.Owned, Books.Get(id)!.ReadingStatus);
+
+        Assert.Throws<KeyNotFoundException>(() => Books.SetReadingStatus(999999, ReadingStatus.ToBeRead));
+    }
+
+    [Fact]
+    public void GetNeedingEnrichment_FiltersAndOrdersById()
+    {
+        var complete = Books.Insert(NewBook("Пълна") with { CoverFile = "1.jpg", Summary = "Има резюме." });
+        var noCover = Books.Insert(NewBook("Без корица") with { CoverFile = null, Summary = "Има резюме." });
+        var emptyCover = Books.Insert(NewBook("Празна корица") with { CoverFile = "", Summary = "Има резюме." });
+        var noSummary = Books.Insert(NewBook("Без резюме") with { CoverFile = "4.jpg", Summary = "" });
+
+        var pending = Books.GetNeedingEnrichment();
+
+        Assert.Equal([noCover, emptyCover, noSummary], pending.Select(b => b.Id));
+        Assert.DoesNotContain(pending, b => b.Id == complete);
     }
 }
 

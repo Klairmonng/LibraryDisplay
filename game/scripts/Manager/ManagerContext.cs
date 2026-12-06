@@ -1,5 +1,6 @@
 using LibraryDisplay.Core.Domain;
 using LibraryDisplay.Core.Editing;
+using LibraryDisplay.Core.Import;
 using LibraryDisplay.Core.Ipc;
 using LibraryDisplay.Core.Metadata;
 using LibraryDisplay.Core.Settings;
@@ -42,6 +43,7 @@ public sealed class ManagerContext : IDisposable
     public CoverDownloader Covers { get; }
     public ThumbnailLoader Thumbnails { get; }
     public MetadataAggregator Catalogue { get; private set; } = null!;
+    public EnrichmentService Enrichment { get; private set; } = null!;
 
     /// <summary>Screenshot mode: no settings file is written and nothing is sent to a Display.</summary>
     public bool Offline { get; }
@@ -123,6 +125,7 @@ public sealed class ManagerContext : IDisposable
         }
 
         Catalogue = new MetadataAggregator(new OpenLibraryProvider(_openLibraryHttp), google);
+        Enrichment = new EnrichmentService(Editor.Books, Editor, Catalogue, Covers, AppServices.Logger<EnrichmentService>());
         _log.LogInformation("Catalogue ready: Open Library{Google}", google is null ? string.Empty : " + Google Books");
     }
 }

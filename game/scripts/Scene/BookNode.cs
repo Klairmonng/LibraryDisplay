@@ -18,6 +18,9 @@ public partial class BookNode : Node3D
     private StandardMaterial3D _spine = null!;
     private StandardMaterial3D _cloth = null!;
     private StandardMaterial3D _cover = null!;
+    private StandardMaterial3D _backCover = null!;
+    private StandardMaterial3D _pages = null!;
+    private Texture2D? _spineTexture;
     private Material? _screenPage;
     private Material? _pageMaterial;
     private Texture2D? _pageTexture;
@@ -38,8 +41,14 @@ public partial class BookNode : Node3D
     /// <summary>Hinge for the front cover (rotate about Y to open); null for the e-reader.</summary>
     public Node3D? FrontHinge { get; private set; }
 
+    /// <summary>True once a baked spine texture replaced the plain cloth spine.</summary>
+    public bool HasSpineTexture => _spineTexture is not null;
+
     /// <summary>True once a cover texture (file or generated) replaced the plain cloth cover.</summary>
     public bool HasCoverTexture { get; private set; }
+
+    /// <summary>True once an on-demand back-cover texture replaced the plain cloth back cover.</summary>
+    public bool HasBackCoverTexture { get; private set; }
 
     public void Setup(Book book, BookPlacement placement, int unitIndex, BookModel model, SceneMaterials shared)
     {
@@ -53,6 +62,8 @@ public partial class BookNode : Node3D
         _cloth = shared.Cloth(book.SpineColor);
         _spine = _cloth; // until the baked spine arrives
         _cover = _cloth;
+        _backCover = _cloth;
+        _pages = shared.PagesFor(book);
 
         _body = new MeshInstance3D { Name = "Body", Mesh = model.Body };
         AddChild(_body);
@@ -76,22 +87,66 @@ public partial class BookNode : Node3D
 
     public void SetSpineTexture(Texture2D texture, SceneMaterials shared)
     {
+        ReleaseSpineMaterial();
+        _spineTexture = texture;
         _spine = SceneMaterials.Textured(texture, Book.Format == BookFormat.Ebook ? 0.45f : 0.8f);
+        ApplyMaterials(shared);
+    }
+
+    public void ClearSpineTexture(SceneMaterials shared)
+    {
+        if (_spineTexture is null)
+        {
+            return;
+        }
+
+        ReleaseSpineMaterial();
         ApplyMaterials(shared);
     }
 
     public void SetCoverTexture(Texture2D texture, SceneMaterials shared)
     {
+        ReleaseCoverMaterial();
         _cover = SceneMaterials.Textured(texture, 0.7f);
         HasCoverTexture = true;
         ApplyMaterials(shared);
     }
 
+    public void SetBackCoverTexture(Texture2D texture, SceneMaterials shared)
+    {
+        ReleaseBackCoverMaterial();
+        _backCover = SceneMaterials.Textured(texture, 0.75f);
+        HasBackCoverTexture = true;
+        ApplyMaterials(shared);
+    }
+
     public void ClearCoverTexture(SceneMaterials shared)
     {
-        _cover = _cloth;
-        HasCoverTexture = false;
+        ReleaseCoverMaterial();
+        ReleaseBackCoverMaterial();
         ApplyMaterials(shared);
+    }
+
+    public void ClearBackCoverTexture(SceneMaterials shared)
+    {
+        if (!HasBackCoverTexture)
+        {
+            return;
+        }
+
+        ReleaseBackCoverMaterial();
+        ApplyMaterials(shared);
+    }
+
+    public override void _ExitTree()
+    {
+        HidePage();
+        ClearSurfaceOverrides();
+        ReleaseSpineMaterial();
+        ReleaseCoverMaterial();
+        ReleaseBackCoverMaterial();
+        _cloth?.Dispose();
+        _cloth = null!;
     }
 
     /// <summary>Centre of the closed book in its own frame (metres, unscaled).</summary>
@@ -208,7 +263,8 @@ public partial class BookNode : Node3D
                 return (new Vector3(x, 20 * mm, -(w - (9 * mm))), new Vector3(x, h - (9 * mm), -9 * mm), BoxFace.PosX);
             case BookFormat.Audiobook:
                 // Inside of the lid, in hinge space; faces the viewer once the lid is open.
-                return (new Vector3(-0.2f * mm, 2 * mm, -(w - (2 * mm))), new Vector3(-0.2f * mm, h - (2 * mm), -2 * mm), BoxFace.NegX);
+                var lidSpan = w + Model.HingeOrigin.Z;
+                return (new Vector3(-0.2f * mm, 2 * mm, -(lidSpan - (2 * mm))), new Vector3(-0.2f * mm, h - (2 * mm), -2 * mm), BoxFace.NegX);
             default:
                 var front = Model.HingeOrigin.X + (0.25f * mm);
                 var spineSide = Model.HingeOrigin.Z - (1.5f * mm);
@@ -237,11 +293,66 @@ public partial class BookNode : Node3D
         BookRole.Spine => _spine,
         BookRole.Cloth => _cloth,
         BookRole.Cover => _cover,
-        BookRole.Pages => shared.Pages,
+        BookRole.BackCover => _backCover,
+        BookRole.Pages => _pages,
         BookRole.Endpaper => shared.Endpaper,
+        BookRole.EndpaperLit => shared.EndpaperLit,
         BookRole.Device => shared.Device,
         BookRole.Screen => _screenPage ?? (HasCoverTexture ? _cover : shared.Screen),
         BookRole.Plastic => shared.Plastic,
         _ => _cloth,
     };
+
+    private void ClearSurfaceOverrides()
+    {
+        if (_body is not null)
+        {
+            for (var i = 0; i < Model.BodyRoles.Count; i++)
+            {
+                _body.SetSurfaceOverrideMaterial(i, null);
+            }
+        }
+
+        if (_front is not null)
+        {
+            for (var i = 0; i < Model.FrontRoles.Count; i++)
+            {
+                _front.SetSurfaceOverrideMaterial(i, null);
+            }
+        }
+    }
+
+    private void ReleaseSpineMaterial()
+    {
+        if (!ReferenceEquals(_spine, _cloth))
+        {
+            _spine?.Dispose();
+            _spine = _cloth;
+        }
+
+        _spineTexture?.Dispose();
+        _spineTexture = null;
+    }
+
+    private void ReleaseCoverMaterial()
+    {
+        if (!ReferenceEquals(_cover, _cloth))
+        {
+            _cover?.Dispose();
+            _cover = _cloth;
+        }
+
+        HasCoverTexture = false;
+    }
+
+    private void ReleaseBackCoverMaterial()
+    {
+        if (!ReferenceEquals(_backCover, _cloth))
+        {
+            _backCover?.Dispose();
+            _backCover = _cloth;
+        }
+
+        HasBackCoverTexture = false;
+    }
 }

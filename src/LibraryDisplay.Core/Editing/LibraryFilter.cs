@@ -4,7 +4,11 @@ using LibraryDisplay.Core.Search;
 namespace LibraryDisplay.Core.Editing;
 
 /// <summary>What the Manager's library list is narrowed to (spec §4.5). Null = any.</summary>
-public sealed record LibraryFilterOptions(string? Text = null, long? GenreId = null, BookFormat? Format = null);
+public sealed record LibraryFilterOptions(
+    string? Text = null,
+    long? GenreId = null,
+    BookFormat? Format = null,
+    ReadingStatus? Status = null);
 
 /// <summary>
 /// Filters the Manager's book list: genre, format and text over title, subtitle, authors and ISBN — the same
@@ -22,6 +26,7 @@ public static class LibraryFilter
         return books
             .Where(b => filter.GenreId is null || b.GenreId == filter.GenreId)
             .Where(b => filter.Format is null || b.Format == filter.Format)
+            .Where(b => filter.Status is null || b.ReadingStatus == filter.Status)
             .Where(b => query.IsEmpty || Matches(b, query, digits))
             .OrderBy(b => TextFolding.FoldWords(b.Title), StringComparer.Ordinal)
             .ThenBy(b => b.Id)

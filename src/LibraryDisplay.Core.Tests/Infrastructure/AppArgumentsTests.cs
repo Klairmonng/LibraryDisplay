@@ -63,6 +63,7 @@ public sealed class AppArgumentsTests
     [Theory]
     [InlineData(ManagerSection.Add, "--manager", "--section", "add")]
     [InlineData(ManagerSection.Library, "--manager", "--section=library")]
+    [InlineData(ManagerSection.Import, "--manager", "--section=import")]
     [InlineData(ManagerSection.Genres, "--manager", "--section", "Genres")]
     [InlineData(ManagerSection.Settings, "--manager", "--section=SETTINGS")]
     public void Parse_Section_RecognisesAllSectionsBothStyles(ManagerSection expected, params string[] raw)
@@ -142,6 +143,7 @@ public sealed class BookcaseUnitSpecTests
     [Theory]
     [InlineData(ManagerSection.Add, "add")]
     [InlineData(ManagerSection.Library, "library")]
+    [InlineData(ManagerSection.Import, "import")]
     [InlineData(ManagerSection.Genres, "genres")]
     [InlineData(ManagerSection.Settings, "settings")]
     public void ManagerArguments_WithSection_IncludesSectionAndRoundTrips(ManagerSection section, string wire)

@@ -28,6 +28,14 @@ public sealed record LibraryChangedMessage(long BookId, LibraryChange Change) : 
     public override string Type => TypeName;
 }
 
+/// <summary><c>{"type":"library-reloaded"}</c> — Manager → Display: reload library after bulk import or enrichment.</summary>
+public sealed record LibraryReloadedMessage : IpcMessage
+{
+    public const string TypeName = "library-reloaded";
+
+    public override string Type => TypeName;
+}
+
 /// <summary><c>{"type":"settings-changed"}</c> — Manager → Display: re-read settings.json.</summary>
 public sealed record SettingsChangedMessage : IpcMessage
 {
@@ -124,6 +132,8 @@ public static class IpcCodec
                     }
 
                     return null;
+                case LibraryReloadedMessage.TypeName:
+                    return new LibraryReloadedMessage();
                 case SettingsChangedMessage.TypeName:
                     return new SettingsChangedMessage();
                 case GenresChangedMessage.TypeName:

@@ -79,7 +79,7 @@ public sealed partial class LibraryEditor
         }
 
         Books.Update(book);
-        if (existing.GenreId != book.GenreId)
+        if (existing.GenreId != book.GenreId || existing.ReadingStatus != book.ReadingStatus)
         {
             _shelfOrder.RemoveBook(id);
         }
@@ -91,6 +91,21 @@ public sealed partial class LibraryEditor
 
         LogUpdated(_logger, id);
         return book;
+    }
+
+    /// <summary>Moves a book between Owned and To Be Read; clears its manual shelf slot if status changed.</summary>
+    public Book SetReadingStatus(long id, ReadingStatus status)
+    {
+        var existing = Books.Get(id) ?? throw new KeyNotFoundException($"Book {id} does not exist.");
+        if (existing.ReadingStatus == status)
+        {
+            return existing;
+        }
+
+        Books.SetReadingStatus(id, status);
+        _shelfOrder.RemoveBook(id);
+        LogUpdated(_logger, id);
+        return existing with { ReadingStatus = status };
     }
 
     /// <summary>Deletes the book (its shelf slot goes with it) and its cover file. False when it did not exist.</summary>

@@ -33,6 +33,12 @@ public partial class LibraryScene : Node3D, IBookShelfHost
     /// <summary>Share of the screen height at the top/bottom edge where a held book scrolls the shelves.</summary>
     private const float DragEdgeShare = 0.08f;
 
+    /// <summary>Units around the active bookcase that keep baked spine textures in GPU memory.</summary>
+    private const int SpineLoadRadius = 2;
+
+    /// <summary>Units beyond this distance release spine textures so 1,000+ books stay within the VRAM budget.</summary>
+    private const int SpineEvictRadius = 3;
+
     private readonly List<BookNode> _books = [];
     private readonly Dictionary<long, BookNode> _nodesById = [];
     private readonly Dictionary<BookcaseStyle, Mesh> _bookcaseMeshes = [];
@@ -61,6 +67,7 @@ public partial class LibraryScene : Node3D, IBookShelfHost
     private DragState? _drag;
     private InspectPress? _inspectPress;
     private BookNode? _hovered;
+    private BookNode? _inspectedBackCover;
     private readonly Dictionary<BookNode, Tween> _hoverTweens = [];
     private PageRenderer _pages = null!;
     private InteractionController _interaction = null!;
@@ -69,7 +76,9 @@ public partial class LibraryScene : Node3D, IBookShelfHost
     private HudButton _searchButton = null!;
     private ulong _lastAutoScrollMs;
     private bool _built;
+    private bool _disposed;
     private int _coverRequest;
+    private int _spineRequest;
 
     public CarouselRig Rig { get; private set; } = null!;
     public MoodController Mood { get; private set; } = null!;
@@ -143,7 +152,7 @@ public partial class LibraryScene : Node3D, IBookShelfHost
         _spines = new SpineBaker(_baker, _fonts, _materials.ClothNoise, AppServices.Paths.Spines, _log);
         _covers = new CoverTextureCache(_baker, _fonts, _materials.ClothNoise, AppServices.Paths, _log);
 
-        var (environment, key, fill) = BuildLights();
+        var (environment, key, fill, rim) = BuildLights();
         _bookcaseRoot = AddRoot("Bookcases");
         _signRoot = AddRoot("Signs");
         _bookRoot = AddRoot("Books");
@@ -174,7 +183,7 @@ public partial class LibraryScene : Node3D, IBookShelfHost
         Backdrop = new BackdropController();
         AddChild(Backdrop);
         Backdrop.Setup(Rig.Camera, environment, vignette);
-        Mood = new MoodController(environment, key, fill, vignette, Rig, Backdrop);
+        Mood = new MoodController(environment, key, fill, rim, vignette, Rig, Backdrop);
         Mood.Apply(options.Mood is { } moodId
             ? Moods.Resolve(moodId, AppServices.Settings.CustomColor)
             : AppServices.Settings.ResolveMood());
@@ -182,7 +191,7 @@ public partial class LibraryScene : Node3D, IBookShelfHost
         _interaction = new InteractionController();
         AddChild(_interaction);
         _interaction.Setup(this);
-        _interaction.StateChanged += _ => UpdateButtons();
+        _interaction.StateChanged += OnInteractionStateChanged;
         _travel = new TravelDirector();
         AddChild(_travel);
         _search = new SearchPopup();
@@ -202,7 +211,7 @@ public partial class LibraryScene : Node3D, IBookShelfHost
             Rig.Scroll(options.FocusScroll, animate: false);
         }
 
-        await _spines.BakeAsync(_books, AppServices.Settings.SpineTextDirection, (node, texture) => node.SetSpineTexture(texture, _materials));
+        await RefreshSpinesAsync(Rig.CurrentUnit);
         await RefreshCoversAsync(Rig.CurrentUnit);
         Rig.Settled += OnSettled;
         Rig.FocusChanged += _ => UpdateButtons();
@@ -334,6 +343,11 @@ public partial class LibraryScene : Node3D, IBookShelfHost
 
         if (!_drag.Active)
         {
+            if (ShelfLayout.SectionGenreIdOf(_drag.Book.Book) == VirtualGenres.ToBeReadGenreId)
+            {
+                return; // virtual To Be Read shelf cannot be manually reordered; plain click still pulls out
+            }
+
             if (screen.DistanceTo(_drag.PressedAt) < DragThresholdPixels)
             {
                 return;
@@ -586,16 +600,109 @@ public partial class LibraryScene : Node3D, IBookShelfHost
         return new Transform3D(Basis.Identity.Scaled(Vector3.One * (float)book.Placement.Scale), HomePosition(book));
     }
 
+    public override void _ExitTree()
+    {
+        _disposed = true;
+        _inspectedBackCover = null;
+        _covers?.Dispose();
+        _meshes?.Dispose();
+        _materials?.Dispose();
+        _fonts?.Dispose();
+        foreach (var mesh in _bookcaseMeshes.Values)
+        {
+            mesh.Dispose();
+        }
+
+        _bookcaseMeshes.Clear();
+        _signPlaqueMesh?.Dispose();
+        _signPlaqueMesh = null;
+    }
+
     public async Task EnsureCoverAsync(BookNode book)
     {
         ArgumentNullException.ThrowIfNull(book);
-        if (book.HasCoverTexture)
+        if (_disposed || !IsInstanceValid(this))
         {
             return;
         }
 
-        var textures = await _covers.GetManyAsync([book.Book]);
-        book.SetCoverTexture(textures[0], _materials);
+        if (!book.HasSpineTexture)
+        {
+            await _spines.BakeAsync([book], AppServices.Settings.SpineTextDirection, (node, texture) =>
+            {
+                if (!_disposed && GodotObject.IsInstanceValid(node))
+                {
+                    node.SetSpineTexture(texture, _materials);
+                }
+                else
+                {
+                    texture.Dispose();
+                }
+            });
+        }
+
+        if (_disposed || !IsInstanceValid(this))
+        {
+            return;
+        }
+
+        if (!book.HasCoverTexture)
+        {
+            var textures = await _covers.GetManyAsync([book.Book]);
+            if (_disposed || !IsInstanceValid(this))
+            {
+                return;
+            }
+
+            if (textures.Count > 0 && GodotObject.IsInstanceValid(book))
+            {
+                book.SetCoverTexture(textures[0], _materials);
+            }
+        }
+
+        if (book.Book.Format == BookFormat.Ebook)
+        {
+            return;
+        }
+
+        if (_inspectedBackCover is { } previous && previous != book && GodotObject.IsInstanceValid(previous))
+        {
+            previous.ClearBackCoverTexture(_materials);
+        }
+
+        _inspectedBackCover = book;
+        if (!book.HasBackCoverTexture)
+        {
+            Texture2D backTexture;
+            try
+            {
+                backTexture = await _covers.GetBackCoverAsync(book.Book);
+            }
+            catch (ObjectDisposedException)
+            {
+                return;
+            }
+
+            if (!_disposed && IsInstanceValid(this) && _inspectedBackCover == book && GodotObject.IsInstanceValid(book))
+            {
+                book.SetBackCoverTexture(backTexture, _materials);
+            }
+        }
+    }
+
+    private void OnInteractionStateChanged(InteractionState state)
+    {
+        if (state == InteractionState.Idle && _inspectedBackCover is { } previous)
+        {
+            if (GodotObject.IsInstanceValid(previous))
+            {
+                previous.ClearBackCoverTexture(_materials);
+            }
+
+            _inspectedBackCover = null;
+        }
+
+        UpdateButtons();
     }
 
     public SummaryPage PageFor(Book book) => SummaryPage.For(book, _genres.Find(g => g.Id == book.GenreId)?.Name);
@@ -626,9 +733,17 @@ public partial class LibraryScene : Node3D, IBookShelfHost
         return true;
     }
 
-    /// <summary>Only genres with books are on screen, so only those are offered.</summary>
-    private IReadOnlyList<SearchResult> QueryLibrary(string text) =>
-        LibrarySearch.Query(text, _bookData, _genres.Where(g => _carousel.FirstUnitOf(g.Id) is not null));
+    /// <summary>Only genres with books are on screen (including virtual To Be Read when non-empty).</summary>
+    private IReadOnlyList<SearchResult> QueryLibrary(string text)
+    {
+        var visible = _genres.Where(g => _carousel.FirstUnitOf(g.Id) is not null).ToList();
+        if (_carousel.FirstUnitOf(VirtualGenres.ToBeReadGenreId) is not null)
+        {
+            visible.Add(VirtualGenres.ToBeRead);
+        }
+
+        return LibrarySearch.Query(text, _bookData, visible);
+    }
 
     private void OnSearchPicked(SearchResult result)
     {
@@ -751,7 +866,10 @@ public partial class LibraryScene : Node3D, IBookShelfHost
         }
 
         var book = _drag.Book;
-        if (Locate(point) is not { Shelf: { } shelf } hit || _carousel.Units[hit.Unit].GenreId != book.Book.GenreId)
+        var sectionGenreId = ShelfLayout.SectionGenreIdOf(book.Book);
+        if (sectionGenreId == VirtualGenres.ToBeReadGenreId
+            || Locate(point) is not { Shelf: { } shelf } hit
+            || _carousel.Units[hit.Unit].GenreId != sectionGenreId)
         {
             _drag.Target = null;
             _dropMarker.Visible = false;
@@ -790,8 +908,10 @@ public partial class LibraryScene : Node3D, IBookShelfHost
     private void Drop(DragState drag)
     {
         var book = drag.Book;
-        var genreId = book.Book.GenreId;
-        if (drag.Target is not { } target || _sections.FirstOrDefault(s => s.Genre.Id == genreId) is not { } section)
+        var genreId = ShelfLayout.SectionGenreIdOf(book.Book);
+        if (genreId == VirtualGenres.ToBeReadGenreId
+            || drag.Target is not { } target
+            || _sections.FirstOrDefault(s => s.Genre.Id == genreId) is not { } section)
         {
             SlideHome(book);
             return;
@@ -865,6 +985,10 @@ public partial class LibraryScene : Node3D, IBookShelfHost
         }
 
         var genreId = _carousel.Units[Rig.CurrentUnit].GenreId;
+        if (genreId == VirtualGenres.ToBeReadGenreId)
+        {
+            return;
+        }
         try
         {
             var repository = new ShelfOrderRepository(AppServices.Database);
@@ -973,6 +1097,7 @@ public partial class LibraryScene : Node3D, IBookShelfHost
 
         BuildDecorations();
         UpdateButtons();
+        _ = RefreshSpinesSafeAsync(Rig.CurrentUnit);
         _ = RefreshCoversSafeAsync(Rig.CurrentUnit);
     }
 
@@ -1008,18 +1133,36 @@ public partial class LibraryScene : Node3D, IBookShelfHost
         }
     }
 
-    private (WorldEnvironment Environment, DirectionalLight3D Key, DirectionalLight3D Fill) BuildLights()
+    private (WorldEnvironment Environment, DirectionalLight3D Key, DirectionalLight3D Fill, DirectionalLight3D Rim) BuildLights()
     {
+        var skyMaterial = new ProceduralSkyMaterial
+        {
+            SkyTopColor = new Color("#1B2540"),
+            SkyHorizonColor = new Color("#3A384A"),
+            GroundBottomColor = new Color("#121018"),
+            GroundHorizonColor = new Color("#282430"),
+            SkyCurve = 0.22f,
+            GroundCurve = 0.12f,
+            SunAngleMax = 30f,
+            SunCurve = 0.2f,
+        };
         var environment = new WorldEnvironment
         {
             Name = "Environment",
             Environment = new Godot.Environment
             {
                 BackgroundMode = Godot.Environment.BGMode.Color,
-                AmbientLightSource = Godot.Environment.AmbientSource.Color,
-                AmbientLightEnergy = 0.55f,
-                TonemapMode = Godot.Environment.ToneMapper.Filmic,
-                TonemapExposure = 1.05f,
+                Sky = new Sky { SkyMaterial = skyMaterial },
+                AmbientLightSource = Godot.Environment.AmbientSource.Sky,
+                AmbientLightSkyContribution = 0.72f,
+                AmbientLightEnergy = 0.60f,
+                ReflectedLightSource = Godot.Environment.ReflectionSource.Sky,
+                TonemapMode = Godot.Environment.ToneMapper.Aces,
+                TonemapExposure = 1.0f,
+                GlowEnabled = true,
+                GlowBloom = 0.08f,
+                GlowIntensity = 0.25f,
+                GlowHdrThreshold = 1.15f,
             },
         };
         AddChild(environment);
@@ -1028,11 +1171,14 @@ public partial class LibraryScene : Node3D, IBookShelfHost
         var key = new DirectionalLight3D
         {
             Name = "KeyLight",
-            LightEnergy = 1.25f,
+            LightEnergy = 1.18f,
             ShadowEnabled = true,
-            ShadowBlur = 1.6f,
+            ShadowBlur = 2.0f,
+            ShadowBias = 0.015f,
+            ShadowNormalBias = 1.2f,
             DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits,
-            DirectionalShadowMaxDistance = 9f,
+            DirectionalShadowBlendSplits = true,
+            DirectionalShadowMaxDistance = 10f,
             Transform = new Transform3D(Basis.LookingAt(new Vector3(0.55f, -0.72f, -0.55f), Vector3.Up), Vector3.Zero),
         };
         AddChild(key);
@@ -1041,12 +1187,22 @@ public partial class LibraryScene : Node3D, IBookShelfHost
         var fill = new DirectionalLight3D
         {
             Name = "FillLight",
-            LightEnergy = 0.38f,
+            LightEnergy = 0.34f,
             ShadowEnabled = false,
             Transform = new Transform3D(Basis.LookingAt(new Vector3(-0.6f, -0.25f, -0.8f), Vector3.Up), Vector3.Zero),
         };
         AddChild(fill);
-        return (environment, key, fill);
+
+        // Subtle rim light from upper-back-right to catch curved spines, bevels and bookcase mouldings.
+        var rim = new DirectionalLight3D
+        {
+            Name = "RimLight",
+            LightEnergy = 0.24f,
+            ShadowEnabled = false,
+            Transform = new Transform3D(Basis.LookingAt(new Vector3(-0.68f, -0.52f, 0.52f), Vector3.Up), Vector3.Zero),
+        };
+        AddChild(rim);
+        return (environment, key, fill, rim);
     }
 
     private void BuildBookcases()
@@ -1220,6 +1376,17 @@ public partial class LibraryScene : Node3D, IBookShelfHost
 
     private int StartUnit(LibraryOptions options)
     {
+        if (options.StartToBeRead)
+        {
+            var tbrSection = _sections.FirstOrDefault(s => s.Genre.Id == VirtualGenres.ToBeReadGenreId);
+            if (tbrSection is not null && _carousel.FirstUnitOf(VirtualGenres.ToBeReadGenreId) is { } tbrFirst)
+            {
+                return tbrFirst + Math.Clamp(options.StartUnitInGenre, 0, tbrSection.UnitCount - 1);
+            }
+
+            return 0;
+        }
+
         if (options.StartGenre is { } genreName)
         {
             var section = _sections.FirstOrDefault(s => string.Equals(s.Genre.Name, genreName, StringComparison.Ordinal));
@@ -1240,7 +1407,60 @@ public partial class LibraryScene : Node3D, IBookShelfHost
     private void OnSettled(int unit)
     {
         UpdateButtons();
+        _ = RefreshSpinesSafeAsync(unit);
         _ = RefreshCoversSafeAsync(unit);
+    }
+
+    private async Task RefreshSpinesSafeAsync(int unit)
+    {
+        try
+        {
+            await RefreshSpinesAsync(unit);
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Spine refresh failed for unit {Unit}", unit);
+        }
+    }
+
+    /// <summary>
+    /// Keeps baked spine textures on the active bookcase and its nearby neighbours, evicting distant units so large
+    /// libraries (1,000+ books) stay flat in GPU memory while reloading instantly from the disk PNG cache on revisit.
+    /// </summary>
+    private async Task RefreshSpinesAsync(int unit)
+    {
+        if (_disposed || !IsInstanceValid(this))
+        {
+            return;
+        }
+
+        var request = ++_spineRequest;
+        foreach (var far in _books.Where(b => b != _interaction.Current && b.HasSpineTexture && Math.Abs(b.UnitIndex - unit) > SpineEvictRadius))
+        {
+            far.ClearSpineTexture(_materials);
+        }
+
+        var wanted = _books
+            .Where(b => !b.HasSpineTexture && Math.Abs(b.UnitIndex - unit) <= SpineLoadRadius)
+            .ToList();
+        if (wanted.Count == 0)
+        {
+            return;
+        }
+
+        await _spines.BakeAsync(wanted, AppServices.Settings.SpineTextDirection, (node, texture) =>
+        {
+            if (_disposed
+                || !IsInstanceValid(this)
+                || !GodotObject.IsInstanceValid(node)
+                || (request != _spineRequest && node != _interaction.Current && Math.Abs(Rig.CurrentUnit - node.UnitIndex) > SpineEvictRadius))
+            {
+                texture.Dispose();
+                return;
+            }
+
+            node.SetSpineTexture(texture, _materials);
+        });
     }
 
     private async Task RefreshCoversSafeAsync(int unit)
@@ -1262,10 +1482,15 @@ public partial class LibraryScene : Node3D, IBookShelfHost
     /// </summary>
     private async Task RefreshCoversAsync(int unit)
     {
+        if (_disposed || !IsInstanceValid(this))
+        {
+            return;
+        }
+
         var request = ++_coverRequest;
 
         // Far-away books go back to the plain cover so their textures can be released.
-        foreach (var far in _books.Where(b => b.HasCoverTexture && Math.Abs(b.UnitIndex - unit) > 2))
+        foreach (var far in _books.Where(b => b != _inspectedBackCover && (b.HasCoverTexture || b.HasBackCoverTexture) && Math.Abs(b.UnitIndex - unit) > 2))
         {
             far.ClearCoverTexture(_materials);
         }
@@ -1283,6 +1508,11 @@ public partial class LibraryScene : Node3D, IBookShelfHost
         }
 
         var textures = await _covers.GetManyAsync(wanted.Select(b => b.Book).ToList());
+        if (_disposed || !IsInstanceValid(this) || textures.Count != wanted.Count)
+        {
+            return;
+        }
+
         if (request != _coverRequest && Math.Abs(Rig.CurrentUnit - unit) > 1)
         {
             return; // the carousel moved on; the next settle asks again
@@ -1290,7 +1520,10 @@ public partial class LibraryScene : Node3D, IBookShelfHost
 
         for (var i = 0; i < wanted.Count; i++)
         {
-            wanted[i].SetCoverTexture(textures[i], _materials);
+            if (GodotObject.IsInstanceValid(wanted[i]))
+            {
+                wanted[i].SetCoverTexture(textures[i], _materials);
+            }
         }
     }
 

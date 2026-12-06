@@ -12,7 +12,7 @@ public sealed class MoodController
     private const string VignetteShader = """
         shader_type canvas_item;
         uniform vec4 tint : source_color = vec4(0.0, 0.0, 0.0, 1.0);
-        uniform float strength = 0.6;
+        uniform float strength = 0.22;
         void fragment() {
             vec2 p = UV - vec2(0.5);
             p.x *= 1.35;
@@ -25,16 +25,25 @@ public sealed class MoodController
     private readonly WorldEnvironment _environment;
     private readonly DirectionalLight3D _key;
     private readonly DirectionalLight3D _fill;
+    private readonly DirectionalLight3D _rim;
     private readonly ShaderMaterial _vignette;
     private readonly CarouselRig _rig;
     private readonly BackdropController _backdrop;
 
-    public MoodController(WorldEnvironment environment, DirectionalLight3D key, DirectionalLight3D fill, ColorRect vignette, CarouselRig rig, BackdropController backdrop)
+    public MoodController(
+        WorldEnvironment environment,
+        DirectionalLight3D key,
+        DirectionalLight3D fill,
+        DirectionalLight3D rim,
+        ColorRect vignette,
+        CarouselRig rig,
+        BackdropController backdrop)
     {
         _backdrop = backdrop;
         _environment = environment;
         _key = key;
         _fill = fill;
+        _rim = rim;
         _rig = rig;
         _vignette = new ShaderMaterial { Shader = new Shader { Code = VignetteShader } };
         vignette.Material = _vignette;
@@ -48,6 +57,7 @@ public sealed class MoodController
         Current = mood;
         var background = mood.Background.ToColor();
         var accent = mood.Accent.ToColor();
+        var warm = Warmth(mood.Id);
 
         var isEmber = mood.Id == MoodId.Ember;
         var env = _environment.Environment;
@@ -56,8 +66,20 @@ public sealed class MoodController
             ? background.Lerp(accent, 0.22f).Lerp(Colors.White, 0.48f)
             : background.Lerp(accent, 0.35f).Lerp(Colors.White, 0.35f);
 
-        _key.LightColor = Warmth(mood.Id);
+        if (env.Sky?.SkyMaterial is ProceduralSkyMaterial sky)
+        {
+            sky.SkyTopColor = background.Lerp(accent, 0.28f).Lerp(Colors.White, 0.14f);
+            sky.SkyHorizonColor = background.Lerp(warm, 0.34f).Lerp(Colors.White, isEmber ? 0.22f : 0.18f);
+            sky.GroundHorizonColor = background.Lerp(accent, 0.16f).Darkened(0.20f);
+            sky.GroundBottomColor = background.Darkened(0.62f);
+        }
+
+        _key.LightColor = warm;
+        _key.LightEnergy = isEmber ? 1.10f : 1.18f;
         _fill.LightColor = accent.Lerp(Colors.White, isEmber ? 0.65f : 0.45f);
+        _fill.LightEnergy = isEmber ? 0.30f : 0.35f;
+        _rim.LightColor = warm.Lerp(accent, 0.35f);
+        _rim.LightEnergy = isEmber ? 0.22f : 0.26f;
 
         _vignette.SetShaderParameter("tint", background.Darkened(0.65f));
         _rig.SetAccent(accent);

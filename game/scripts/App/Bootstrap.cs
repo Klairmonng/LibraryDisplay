@@ -394,6 +394,9 @@ public sealed record LibraryOptions
 
     public string? StartGenre { get; init; }
 
+    /// <summary>Start directly on the virtual To Be Read bookcase (unambiguous even if a user genre shares that name).</summary>
+    public bool StartToBeRead { get; init; }
+
     /// <summary>Unit within <see cref="StartGenre"/> (multi-unit genres).</summary>
     public int StartUnitInGenre { get; init; }
 

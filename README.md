@@ -67,6 +67,10 @@ Configure these in the Manager (**Genres** and **Settings**):
   (**Spread evenly** or **Fill from top**), book sort order (**Spine colour**, **Author**, **Title**, **Height**)
   with ascending/descending direction, and per-category decoration toggles (**Bookends**, **Plants**,
   **Lights & candles**, **Ornaments**, **Brick figures**).
+- **Bulk CSV import & To Be Read**: drop or pick Goodreads, StoryGraph, Calibre or generic `.csv` exports in
+  **Manager → Import CSV** for instant preview, shelf/duplicate filtering, single-transaction import, and resumable
+  background cover/summary enrichment. Mark books **To Be Read** to display them in a virtual **To Be Read** bookcase
+  while preserving their real genre.
 
 ## Docs
 

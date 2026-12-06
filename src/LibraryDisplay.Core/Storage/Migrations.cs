@@ -13,6 +13,7 @@ public static class Migrations
         new(1, "initial schema + default genres", ApplyV1),
         new(2, "manual shelf order", ApplyV2),
         new(3, "bookcase style per genre", ApplyV3),
+        new(4, "reading status", ApplyV4),
     ];
 
     public static int LatestVersion => All[^1].Version;
@@ -104,6 +105,14 @@ public static class Migrations
     {
         Execute(connection, transaction, """
             ALTER TABLE genres ADD COLUMN bookcase_style TEXT NOT NULL DEFAULT 'auto' CHECK (bookcase_style IN ('auto','classic_oak','dark_study','gothic','scifi','modern'));
+            """);
+    }
+
+    private static void ApplyV4(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        Execute(connection, transaction, """
+            ALTER TABLE books ADD COLUMN reading_status TEXT NOT NULL DEFAULT 'owned' CHECK (reading_status IN ('owned', 'tbr'));
+            CREATE INDEX ix_books_reading_status ON books(reading_status);
             """);
     }
 

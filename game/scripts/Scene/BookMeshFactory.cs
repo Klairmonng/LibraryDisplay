@@ -10,17 +10,23 @@ public enum BookRole
     /// <summary>Baked spine texture (u across the thickness, v top → bottom).</summary>
     Spine,
 
-    /// <summary>Spine colour with a faint weave: back cover, board edges.</summary>
+    /// <summary>Spine colour with a faint weave: board edges, spine caps and side walls.</summary>
     Cloth,
 
     /// <summary>Cream page edges.</summary>
     Pages,
 
-    /// <summary>Inside of the front cover.</summary>
+    /// <summary>Inside of the front cover (unshaded paper cream so it never blows out under the key light).</summary>
     Endpaper,
+
+    /// <summary>Lit cream endpaper for overhang rims, headbands/tailbands, and inner spine backing.</summary>
+    EndpaperLit,
 
     /// <summary>Front cover image (u from the spine edge to the fore-edge).</summary>
     Cover,
+
+    /// <summary>Back cover image (defaults to cloth on shelves; populated on demand when inspected).</summary>
+    BackCover,
 
     Device,
     Screen,
@@ -40,9 +46,32 @@ public sealed record BookModel(
     Vector3 HingeOrigin,
     Vector3 Size);
 
-/// <summary>Procedural book meshes per format (spec §3.4); identical shapes share one model.</summary>
-public sealed class BookMeshFactory
+/// <summary>
+/// Loads Blender-authored GLB book templates (<c>res://assets/models/books/*.glb</c>) for all 5 formats and fits
+/// each book's exact (thickness, height, width) via 3-zone (9-slice) vertex fitting so bevels, board thickness,
+/// overhangs, headbands, and bezels stay crisp at any size. Identical half-millimetre buckets share one model.
+/// </summary>
+public sealed class BookMeshFactory : IDisposable
 {
+    private const string ModelDirectory = "res://assets/models/books";
+
+    // Canonical template dimensions (metres) — kept in sync with tools/blender/build_books.py.
+    private const float HardcoverRefT = 0.032f, HardcoverRefH = 0.220f, HardcoverRefW = 0.145f;
+    private const float HardcoverRefBoard = 0.0026f, HardcoverRefOverhang = 0.0030f, HardcoverRefSpineDepth = 0.0020f, HardcoverRefBulge = 0.0025f;
+
+    private const float PaperbackRefT = 0.022f, PaperbackRefH = 0.205f, PaperbackRefW = 0.135f;
+    private const float PaperbackRefCover = 0.0005f, PaperbackRefBulge = 0.0009f;
+
+    private const float MassMarketRefT = 0.026f, MassMarketRefH = 0.175f, MassMarketRefW = 0.108f;
+    private const float MassMarketRefCover = 0.0004f, MassMarketRefBulge = 0.0012f;
+
+    private const float EbookRefT = 0.011f, EbookRefH = 0.175f, EbookRefW = 0.125f;
+    private const float EbookRefBezel = 0.009f, EbookRefChin = 0.020f;
+
+    private const float AudiobookRefT = 0.016f, AudiobookRefH = 0.142f, AudiobookRefW = 0.142f;
+    private const float AudiobookRefLid = 0.0014f, AudiobookRefKnuckleBand = 0.025f;
+
+    private readonly Dictionary<BookFormat, BookTemplate> _templates = [];
     private readonly Dictionary<(BookFormat, int, int, int), BookModel> _cache = [];
 
     public int CachedModels => _cache.Count;
@@ -56,155 +85,382 @@ public sealed class BookMeshFactory
             var h = SceneUnits.M(key.Item2 / 2.0);
             var w = SceneUnits.M(key.Item3 / 2.0);
             var t = SceneUnits.M(key.Item4 / 2.0);
-            model = format switch
-            {
-                BookFormat.Hardcover => Hardcover(h, w, t),
-                BookFormat.Paperback => SoftCover(h, w, t, coverMm: 0.4f, BookRole.Pages, BookRole.Endpaper, BookRole.Pages),
-                BookFormat.MassMarket => SoftCover(h, w, t, coverMm: 0.35f, BookRole.Pages, BookRole.Endpaper, BookRole.Pages),
-                BookFormat.Audiobook => SoftCover(h, w, t, coverMm: 1.4f, BookRole.Plastic, BookRole.Plastic, BookRole.Device),
-                BookFormat.Ebook => EReader(h, w, t),
-                _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
-            };
+            model = BuildFittedModel(format, h, w, t);
             _cache[key] = model;
         }
 
         return model;
     }
 
-    /// <summary>
-    /// Paperback, mass market and the audiobook case: flush edges, flat spine, thin front cover/lid. The face under
-    /// the cover (<paramref name="trayRole"/>) shows when it opens: the first page, or the case's dark tray.
-    /// </summary>
-    private static BookModel SoftCover(float h, float w, float t, float coverMm, BookRole edgeRole, BookRole innerRole, BookRole trayRole)
+    public void Dispose()
     {
-        var c = SceneUnits.M(coverMm);
-        const int spine = 0, cloth = 1, edges = 2, tray = 3;
-        var body = new MeshBuilder { WorldUvScale = 1f };
-        body.AddBox(new Vector3(-t / 2, 0, -w), new Vector3((t / 2) - c, h, 0), face => face switch
+        foreach (var model in _cache.Values)
         {
-            BoxFace.PosZ => (spine, UvMode.Unit),
-            BoxFace.NegX => (cloth, UvMode.World),
-            BoxFace.PosX => (tray, UvMode.World),
-            _ => (edges, UvMode.World),
-        });
-
-        // Front cover / lid in hinge space: x 0..c, z −w..0, hinge on the spine edge.
-        const int cover = 0, frontEdges = 1, inner = 2;
-        var front = new MeshBuilder { WorldUvScale = 1f };
-        front.AddBox(new Vector3(0, 0, -w), new Vector3(c, h, 0), face => face switch
-        {
-            BoxFace.PosX => (cover, UvMode.Unit),
-            BoxFace.NegX => (inner, UvMode.World),
-            _ => (frontEdges, UvMode.World),
-        });
-
-        var frontEdgeRole = edgeRole == BookRole.Plastic ? BookRole.Plastic : BookRole.Cloth;
-        return new BookModel(
-            body.Build(),
-            [BookRole.Spine, BookRole.Cloth, edgeRole, trayRole],
-            front.Build(),
-            [BookRole.Cover, frontEdgeRole, innerRole],
-            new Vector3((t / 2) - c, 0, 0),
-            new Vector3(t, h, w));
-    }
-
-    /// <summary>Boards overhang the page block; the spine is slightly rounded (spec §3.4).</summary>
-    private static BookModel Hardcover(float h, float w, float t)
-    {
-        var board = Mathf.Min(SceneUnits.M(2.6), t * 0.18f);
-        var overhang = SceneUnits.M(3);
-        var spineDepth = SceneUnits.M(2);
-        var bulge = Mathf.Min(SceneUnits.M(2.5), t * 0.09f);
-        const int spine = 0, cloth = 1, pages = 2;
-        var body = new MeshBuilder { WorldUvScale = 1f };
-
-        // Back board (whole box in cloth).
-        body.AddBox(new Vector3(-t / 2, 0, -w), new Vector3((-t / 2) + board, h, -spineDepth), face => face switch
-        {
-            BoxFace.PosX => (-1, UvMode.World),
-            BoxFace.PosZ => (-1, UvMode.World),
-            _ => (cloth, UvMode.World),
-        });
-
-        // Page block, inset by the overhang at top, bottom and fore-edge.
-        body.AddBox(
-            new Vector3((-t / 2) + board, overhang, -(w - overhang)),
-            new Vector3((t / 2) - board, h - overhang, -spineDepth),
-            face => face is BoxFace.PosY or BoxFace.NegY or BoxFace.NegZ or BoxFace.PosX ? (pages, UvMode.World) : (-1, UvMode.World));
-
-        // Rounded spine strip: z(x) = bulge × (1 − (2x/t)²), from x = −t/2 to +t/2, backed at z = −spineDepth.
-        const int segments = 10;
-        for (var i = 0; i < segments; i++)
-        {
-            var x0 = Mathf.Lerp(-t / 2, t / 2, (float)i / segments);
-            var x1 = Mathf.Lerp(-t / 2, t / 2, (float)(i + 1) / segments);
-            var z0 = SpineZ(x0, t, bulge);
-            var z1 = SpineZ(x1, t, bulge);
-            var n0 = SpineNormal(x0, t, bulge);
-            var n1 = SpineNormal(x1, t, bulge);
-            var u0 = (float)i / segments;
-            var u1 = (float)(i + 1) / segments;
-            body.AddQuad(
-                spine,
-                new Vector3(x0, 0, z0), new Vector3(x1, 0, z1), new Vector3(x1, h, z1), new Vector3(x0, h, z0),
-                n0, n1, n1, n0,
-                new Vector2(u0, 1), new Vector2(u1, 1), new Vector2(u1, 0), new Vector2(u0, 0));
-
-            // Head and tail caps between the curve and the spine back.
-            body.AddQuad(
-                cloth,
-                new Vector3(x0, h, z0), new Vector3(x1, h, z1), new Vector3(x1, h, -spineDepth), new Vector3(x0, h, -spineDepth),
-                new Vector2(x0, z0), new Vector2(x1, z1), new Vector2(x1, -spineDepth), new Vector2(x0, -spineDepth));
-            body.AddQuad(
-                cloth,
-                new Vector3(x0, 0, -spineDepth), new Vector3(x1, 0, -spineDepth), new Vector3(x1, 0, z1), new Vector3(x0, 0, z0),
-                new Vector2(x0, -spineDepth), new Vector2(x1, -spineDepth), new Vector2(x1, z1), new Vector2(x0, z0));
+            model.Body.Dispose();
+            model.Front?.Dispose();
         }
 
-        // Front board in hinge space: x 0..board, z −(w − spineDepth)..0.
-        const int cover = 0, frontEdges = 1, inner = 2;
-        var front = new MeshBuilder { WorldUvScale = 1f };
-        front.AddBox(new Vector3(0, 0, -(w - spineDepth)), new Vector3(board, h, 0), face => face switch
+        _cache.Clear();
+        _templates.Clear();
+    }
+
+    private BookModel BuildFittedModel(BookFormat format, float h, float w, float t)
+    {
+        var template = GetTemplate(format);
+        return format switch
         {
-            BoxFace.PosX => (cover, UvMode.Unit),
-            BoxFace.NegX => (inner, UvMode.World),
-            _ => (frontEdges, UvMode.World),
-        });
+            BookFormat.Hardcover => FitHardcover(template, h, w, t),
+            BookFormat.Paperback => FitSoftCover(template, h, w, t, PaperbackRefT, PaperbackRefH, PaperbackRefW, PaperbackRefCover, PaperbackRefBulge, coverMm: 0.5f, bulgeMm: 0.9f),
+            BookFormat.MassMarket => FitSoftCover(template, h, w, t, MassMarketRefT, MassMarketRefH, MassMarketRefW, MassMarketRefCover, MassMarketRefBulge, coverMm: 0.4f, bulgeMm: 1.2f),
+            BookFormat.Ebook => FitEbook(template, h, w, t),
+            BookFormat.Audiobook => FitAudiobook(template, h, w, t),
+            _ => throw new ArgumentOutOfRangeException(nameof(format), format, null),
+        };
+    }
+
+    private static BookModel FitHardcover(BookTemplate template, float h, float w, float t)
+    {
+        var board = Mathf.Min(SceneUnits.M(2.6), t * 0.18f);
+        var ov = Mathf.Min(SceneUnits.M(3.0), Mathf.Min(h, w) * 0.12f);
+        var sd = SceneUnits.M(2.0);
+        var bulge = Mathf.Min(SceneUnits.M(2.5), t * 0.09f);
+
+        var bodyX = new AxisFit(
+            [-HardcoverRefT / 2f, (-HardcoverRefT / 2f) + HardcoverRefBoard, (HardcoverRefT / 2f) - HardcoverRefBoard, HardcoverRefT / 2f],
+            [-t / 2f, (-t / 2f) + board, (t / 2f) - board, t / 2f]);
+        var bodyY = new AxisFit(
+            [0f, HardcoverRefOverhang, HardcoverRefH - HardcoverRefOverhang, HardcoverRefH],
+            [0f, ov, h - ov, h]);
+        var bodyZ = new AxisFit(
+            [-HardcoverRefW, -(HardcoverRefW - HardcoverRefOverhang), -HardcoverRefSpineDepth, 0f, HardcoverRefBulge],
+            [-w, -(w - ov), -sd, 0f, bulge]);
+
+        var frontX = new AxisFit([0f, HardcoverRefBoard], [0f, board]);
+        var frontZ = new AxisFit(
+            [-(HardcoverRefW - HardcoverRefSpineDepth), -(HardcoverRefW - HardcoverRefSpineDepth - HardcoverRefOverhang), 0f],
+            [-(w - sd), -(w - sd - ov), 0f]);
 
         return new BookModel(
-            body.Build(),
-            [BookRole.Spine, BookRole.Cloth, BookRole.Pages],
-            front.Build(),
-            [BookRole.Cover, BookRole.Cloth, BookRole.Endpaper],
-            new Vector3((t / 2) - board, 0, -spineDepth),
+            FitMesh(template.Body, bodyX, bodyY, bodyZ),
+            template.BodyRoles,
+            template.Front is not null ? FitMesh(template.Front, frontX, bodyY, frontZ) : null,
+            template.FrontRoles,
+            new Vector3((t / 2f) - board, 0f, -sd),
             new Vector3(t, h, w));
     }
 
-    /// <summary>A slim e-reader standing on edge; the outward edge carries a title label (baked into the spine texture).</summary>
-    private static BookModel EReader(float h, float w, float t)
+    private static BookModel FitSoftCover(
+        BookTemplate template,
+        float h,
+        float w,
+        float t,
+        float refT,
+        float refH,
+        float refW,
+        float refCover,
+        float refBulge,
+        float coverMm,
+        float bulgeMm)
     {
-        const int spine = 0, device = 1, screen = 2;
-        var body = new MeshBuilder { WorldUvScale = 1f };
-        body.AddBox(new Vector3(-t / 2, 0, -w), new Vector3(t / 2, h, 0), face => face == BoxFace.PosZ ? (spine, UvMode.Unit) : (device, UvMode.World));
+        var c = Mathf.Min(SceneUnits.M(coverMm), t * 0.12f);
+        var bulge = Mathf.Min(SceneUnits.M(bulgeMm), t * 0.055f);
 
-        // E-ink screen on the front face, inside the bezel (M3 renders the summary onto it).
-        var bezel = SceneUnits.M(9);
-        var chin = SceneUnits.M(20);
-        var x = (t / 2) + SceneUnits.M(0.15);
-        body.AddFace(BoxFace.PosX, new Vector3(x, chin, -(w - bezel)), new Vector3(x, h - bezel, -bezel), screen, UvMode.Unit);
+        var bodyX = new AxisFit(
+            [-refT / 2f, (refT / 2f) - refCover, refT / 2f],
+            [-t / 2f, (t / 2f) - c, t / 2f]);
+        var bodyY = new AxisFit([0f, refH], [0f, h]);
+        var bodyZ = new AxisFit(
+            [-refW, -refCover, 0f, refBulge],
+            [-w, -c, 0f, bulge]);
 
-        return new BookModel(body.Build(), [BookRole.Spine, BookRole.Device, BookRole.Screen], null, [], Vector3.Zero, new Vector3(t, h, w));
+        var frontX = new AxisFit([0f, refCover], [0f, c]);
+        var frontZ = new AxisFit([-(refW - refCover), 0f], [-(w - c), 0f]);
+
+        return new BookModel(
+            FitMesh(template.Body, bodyX, bodyY, bodyZ),
+            template.BodyRoles,
+            template.Front is not null ? FitMesh(template.Front, frontX, bodyY, frontZ) : null,
+            template.FrontRoles,
+            new Vector3((t / 2f) - c, 0f, -c),
+            new Vector3(t, h, w));
     }
 
-    private static float SpineZ(float x, float t, float bulge)
+    private static BookModel FitEbook(BookTemplate template, float h, float w, float t)
     {
-        var r = 2 * x / t;
-        return bulge * (1 - (r * r));
+        var bezel = Mathf.Min(SceneUnits.M(9.0), Mathf.Min(h, w) * 0.15f);
+        var chin = Mathf.Min(SceneUnits.M(20.0), h * 0.25f);
+
+        var x = new AxisFit([-EbookRefT / 2f, EbookRefT / 2f], [-t / 2f, t / 2f]);
+        var y = new AxisFit(
+            [0f, EbookRefChin, EbookRefH - EbookRefBezel, EbookRefH],
+            [0f, chin, h - bezel, h]);
+        var z = new AxisFit(
+            [-EbookRefW, -(EbookRefW - EbookRefBezel), -EbookRefBezel, 0f],
+            [-w, -(w - bezel), -bezel, 0f]);
+
+        return new BookModel(
+            FitMesh(template.Body, x, y, z),
+            template.BodyRoles,
+            null,
+            [],
+            Vector3.Zero,
+            new Vector3(t, h, w));
     }
 
-    private static Vector3 SpineNormal(float x, float t, float bulge)
+    private static BookModel FitAudiobook(BookTemplate template, float h, float w, float t)
     {
-        var slope = -8 * bulge * x / (t * t);
-        return new Vector3(-slope, 0, 1).Normalized();
+        var lid = Mathf.Min(SceneUnits.M(1.4), t * 0.20f);
+        var band = Mathf.Min(AudiobookRefKnuckleBand, h * 0.35f);
+
+        var bodyX = new AxisFit(
+            [-AudiobookRefT / 2f, (AudiobookRefT / 2f) - AudiobookRefLid, AudiobookRefT / 2f],
+            [-t / 2f, (t / 2f) - lid, t / 2f]);
+        var bodyY = new AxisFit(
+            [0f, AudiobookRefKnuckleBand, AudiobookRefH - AudiobookRefKnuckleBand, AudiobookRefH],
+            [0f, band, h - band, h]);
+        var bodyZ = new AxisFit(
+            [-AudiobookRefW, -AudiobookRefLid, 0f],
+            [-w, -lid, 0f]);
+
+        var frontX = new AxisFit([0f, AudiobookRefLid], [0f, lid]);
+        var frontY = new AxisFit([0f, AudiobookRefH], [0f, h]);
+        var frontZ = new AxisFit([-(AudiobookRefW - AudiobookRefLid), 0f], [-(w - lid), 0f]);
+
+        return new BookModel(
+            FitMesh(template.Body, bodyX, bodyY, bodyZ),
+            template.BodyRoles,
+            template.Front is not null ? FitMesh(template.Front, frontX, frontY, frontZ) : null,
+            template.FrontRoles,
+            new Vector3((t / 2f) - lid, 0f, -lid),
+            new Vector3(t, h, w));
+    }
+
+    private static ArrayMesh FitMesh(IReadOnlyList<SurfaceTemplate> surfaces, AxisFit fitX, AxisFit fitY, AxisFit fitZ)
+    {
+        var mesh = new ArrayMesh();
+        foreach (var surface in surfaces)
+        {
+            var count = surface.Vertices.Length;
+            var verts = new Vector3[count];
+            var norms = new Vector3[count];
+            var tangents = surface.Tangents is not null ? new float[count * 4] : null;
+
+            for (var i = 0; i < count; i++)
+            {
+                var v = surface.Vertices[i];
+                var sx = fitX.ScaleAt(v.X);
+                var sy = fitY.ScaleAt(v.Y);
+                var sz = fitZ.ScaleAt(v.Z);
+
+                verts[i] = new Vector3(fitX.Map(v.X), fitY.Map(v.Y), fitZ.Map(v.Z));
+
+                var n = surface.Normals[i];
+                var scaledNormal = new Vector3(n.X / sx, n.Y / sy, n.Z / sz);
+                norms[i] = scaledNormal.LengthSquared() > 1e-10f ? scaledNormal.Normalized() : n;
+
+                if (tangents is not null && surface.Tangents is not null)
+                {
+                    var b = i * 4;
+                    var tg = new Vector3(surface.Tangents[b] * sx, surface.Tangents[b + 1] * sy, surface.Tangents[b + 2] * sz);
+                    var unitTg = tg.LengthSquared() > 1e-10f ? tg.Normalized() : new Vector3(surface.Tangents[b], surface.Tangents[b + 1], surface.Tangents[b + 2]);
+                    tangents[b] = unitTg.X;
+                    tangents[b + 1] = unitTg.Y;
+                    tangents[b + 2] = unitTg.Z;
+                    tangents[b + 3] = surface.Tangents[b + 3];
+                }
+            }
+
+            var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = verts;
+            arrays[(int)Mesh.ArrayType.Normal] = norms;
+            arrays[(int)Mesh.ArrayType.TexUV] = surface.Uvs;
+            if (tangents is not null)
+            {
+                arrays[(int)Mesh.ArrayType.Tangent] = tangents;
+            }
+
+            if (surface.Indices is not null)
+            {
+                arrays[(int)Mesh.ArrayType.Index] = surface.Indices;
+            }
+
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        }
+
+        return mesh;
+    }
+
+    private BookTemplate GetTemplate(BookFormat format)
+    {
+        if (!_templates.TryGetValue(format, out var template))
+        {
+            template = LoadTemplate(format);
+            _templates[format] = template;
+        }
+
+        return template;
+    }
+
+    private static BookTemplate LoadTemplate(BookFormat format)
+    {
+        var resPath = $"{ModelDirectory}/{format.ToDbValue()}.glb";
+        var root = TryInstantiateImported(resPath) ?? TryInstantiateGltf(ProjectSettings.GlobalizePath(resPath))
+            ?? throw new InvalidOperationException($"Book model '{resPath}' could not be loaded (run tools/blender/build_books.py).");
+
+        try
+        {
+            var meshes = new Dictionary<string, Mesh>(StringComparer.OrdinalIgnoreCase);
+            CollectMeshes(root, meshes);
+            if (!meshes.TryGetValue("Body", out var bodyMesh))
+            {
+                throw new InvalidOperationException($"Book model '{resPath}' is missing required 'Body' mesh.");
+            }
+
+            var (bodySurfaces, bodyRoles) = ExtractSurfaces(bodyMesh);
+            IReadOnlyList<SurfaceTemplate>? frontSurfaces = null;
+            IReadOnlyList<BookRole> frontRoles = [];
+            if (meshes.TryGetValue("Front", out var frontMesh))
+            {
+                (frontSurfaces, frontRoles) = ExtractSurfaces(frontMesh);
+            }
+
+            return new BookTemplate(bodySurfaces, bodyRoles, frontSurfaces, frontRoles);
+        }
+        finally
+        {
+            root.Free();
+        }
+    }
+
+    private static Node? TryInstantiateImported(string resPath)
+    {
+        if (!ResourceLoader.Exists(resPath))
+        {
+            return null;
+        }
+
+        return ResourceLoader.Load<PackedScene>(resPath)?.Instantiate();
+    }
+
+    private static Node? TryInstantiateGltf(string diskPath)
+    {
+        if (!File.Exists(diskPath))
+        {
+            return null;
+        }
+
+        using var document = new GltfDocument();
+        using var state = new GltfState();
+        return document.AppendFromFile(diskPath, state) == Error.Ok ? document.GenerateScene(state) : null;
+    }
+
+    private static void CollectMeshes(Node node, Dictionary<string, Mesh> found)
+    {
+        if (node is MeshInstance3D { Mesh: { } mesh })
+        {
+            found[node.Name] = mesh;
+        }
+
+        foreach (var child in node.GetChildren())
+        {
+            CollectMeshes(child, found);
+        }
+    }
+
+    private static (IReadOnlyList<SurfaceTemplate> Surfaces, IReadOnlyList<BookRole> Roles) ExtractSurfaces(Mesh mesh)
+    {
+        var count = mesh.GetSurfaceCount();
+        var surfaces = new List<SurfaceTemplate>(count);
+        var roles = new List<BookRole>(count);
+        for (var i = 0; i < count; i++)
+        {
+            var arrays = mesh.SurfaceGetArrays(i);
+            var verts = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+            var norms = arrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
+            var uvs = arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array();
+            var tangents = arrays[(int)Mesh.ArrayType.Tangent].VariantType != Variant.Type.Nil
+                ? arrays[(int)Mesh.ArrayType.Tangent].AsFloat32Array()
+                : null;
+            var indices = arrays[(int)Mesh.ArrayType.Index].VariantType != Variant.Type.Nil
+                ? arrays[(int)Mesh.ArrayType.Index].AsInt32Array()
+                : null;
+
+            surfaces.Add(new SurfaceTemplate(verts, norms, uvs, tangents, indices));
+            roles.Add(RoleFromMaterial(mesh.SurfaceGetMaterial(i)?.ResourceName));
+        }
+
+        return (surfaces, roles);
+    }
+
+    private static BookRole RoleFromMaterial(string? name) => name switch
+    {
+        "BookSpine" => BookRole.Spine,
+        "BookCloth" => BookRole.Cloth,
+        "BookPages" => BookRole.Pages,
+        "BookEndpaper" => BookRole.Endpaper,
+        "BookEndpaperLit" => BookRole.EndpaperLit,
+        "BookCover" => BookRole.Cover,
+        "BookBackCover" => BookRole.BackCover,
+        "BookDevice" => BookRole.Device,
+        "BookScreen" => BookRole.Screen,
+        "BookPlastic" => BookRole.Plastic,
+        _ => BookRole.Cloth,
+    };
+
+    private sealed record SurfaceTemplate(
+        Vector3[] Vertices,
+        Vector3[] Normals,
+        Vector2[] Uvs,
+        float[]? Tangents,
+        int[]? Indices);
+
+    private sealed record BookTemplate(
+        IReadOnlyList<SurfaceTemplate> Body,
+        IReadOnlyList<BookRole> BodyRoles,
+        IReadOnlyList<SurfaceTemplate>? Front,
+        IReadOnlyList<BookRole> FrontRoles);
+
+    private readonly struct AxisFit(float[] src, float[] dst)
+    {
+        public float Map(float value)
+        {
+            if (value <= src[0])
+            {
+                return dst[0] + ((value - src[0]) * ScaleOf(0));
+            }
+
+            for (var i = 0; i < src.Length - 1; i++)
+            {
+                if (value <= src[i + 1])
+                {
+                    var span = src[i + 1] - src[i];
+                    var u = span > 1e-7f ? (value - src[i]) / span : 0f;
+                    return Mathf.Lerp(dst[i], dst[i + 1], u);
+                }
+            }
+
+            var last = src.Length - 2;
+            return dst[^1] + ((value - src[^1]) * ScaleOf(last));
+        }
+
+        public float ScaleAt(float value)
+        {
+            for (var i = 0; i < src.Length - 1; i++)
+            {
+                if (value <= src[i + 1] || i == src.Length - 2)
+                {
+                    return ScaleOf(i);
+                }
+            }
+
+            return 1f;
+        }
+
+        private float ScaleOf(int segment)
+        {
+            var span = src[segment + 1] - src[segment];
+            return span > 1e-7f ? MathF.Max(1e-4f, (dst[segment + 1] - dst[segment]) / span) : 1f;
+        }
     }
 }
