@@ -7,17 +7,20 @@ using Microsoft.Extensions.Logging;
 namespace LibraryDisplay.Game.App;
 
 /// <summary>
-/// The Display's notification-area icon (spec §2.1): Find a book…, Add or edit books…, Mood ▸, Pause, Quit.
+/// The Display's notification-area icon (spec §2.1): Find a book…, Add a book…, Manager…, Settings…, Mood ▸, Pause, Quit.
 /// The menu is Godot's <see cref="PopupMenu"/> bound to a native Windows menu through <see cref="StatusIndicator"/>.
 /// </summary>
 public partial class TrayMenu : Node
 {
     private const int FindId = 1;
-    private const int ManagerId = 2;
-    private const int PauseId = 3;
+    private const int AddBookId = 2;
+    private const int ManagerId = 3;
+    private const int SettingsId = 4;
+    private const int PauseId = 5;
     private const int QuitId = 9;
     private const int MoodBaseId = 100;
 
+    private readonly DoubleClickTracker _doubleClick = new();
     private ILogger _log = null!;
     private StatusIndicator _indicator = null!;
     private PopupMenu _menu = null!;
@@ -37,9 +40,9 @@ public partial class TrayMenu : Node
         _setMood = setMood;
         _quit = quit;
 
-        _menu = new PopupMenu { Name = "Menu" };
+        _menu = new PopupMenu { Name = "Menu", PreferNativeMenu = true };
         AddChild(_menu);
-        _moods = new PopupMenu { Name = "Moods" };
+        _moods = new PopupMenu { Name = "Moods", PreferNativeMenu = true };
         _menu.AddChild(_moods);
         foreach (var mood in Moods.Presets)
         {
@@ -48,7 +51,10 @@ public partial class TrayMenu : Node
 
         _moods.AddRadioCheckItem("Custom", MoodBaseId + (int)MoodId.Custom);
         _menu.AddItem("Find a book…", FindId);
-        _menu.AddItem("Add or edit books…", ManagerId);
+        _menu.AddSeparator();
+        _menu.AddItem("Add a book…", AddBookId);
+        _menu.AddItem("Manager…", ManagerId);
+        _menu.AddItem("Settings…", SettingsId);
         _menu.AddSeparator();
         _menu.AddSubmenuNodeItem("Mood", _moods);
         _menu.AddCheckItem("Pause", PauseId);
@@ -59,24 +65,13 @@ public partial class TrayMenu : Node
 
         _indicator = new StatusIndicator { Name = "Indicator", Icon = BuildIcon(), Tooltip = "Library Display" };
         AddChild(_indicator);
-        var native = NativeMenu.HasFeature(NativeMenu.Feature.PopupMenu);
-        if (native)
-        {
-            _indicator.Menu = _indicator.GetPathTo(_menu);
-        }
-        else
-        {
-            // No native menus: show the Godot pop-up at the click (it is its own window, embed_subwindows=false).
-            _indicator.Pressed += (_, position) =>
-            {
-                _menu.Position = position;
-                _menu.Popup();
-            };
-        }
+        // Leave _indicator.Menu unset so Pressed still fires (Godot suppresses Pressed when Menu is bound):
+        // right-click pops up the native menu; left double-click opens the Manager.
+        _indicator.Pressed += OnIndicatorPressed;
 
         _pause.Changed += _ => Refresh();
         Refresh();
-        _log.LogInformation("Tray icon shown ({Menu} menu)", native ? "native" : "Godot");
+        _log.LogInformation("Tray icon shown ({Menu} menu)", _menu.IsNativeMenu() ? "native" : "Godot");
     }
 
     /// <summary>Re-reads the mood and pause state into the menu ticks and the tooltip.</summary>
@@ -106,6 +101,21 @@ public partial class TrayMenu : Node
         };
     }
 
+    private void OnIndicatorPressed(long button, Vector2I position)
+    {
+        if (button == (long)MouseButton.Right)
+        {
+            _doubleClick.Reset();
+            _menu.Popup(new Rect2I(position, Vector2I.Zero));
+            return;
+        }
+
+        if (button == (long)MouseButton.Left && _doubleClick.RegisterClick((long)Time.GetTicksMsec()))
+        {
+            _ = OpenManagerAsync(ManagerSection.Library);
+        }
+    }
+
     private void OnMenu(long id)
     {
         switch (id)
@@ -118,9 +128,14 @@ public partial class TrayMenu : Node
 
                 _find();
                 break;
+            case AddBookId:
+                _ = OpenManagerAsync(ManagerSection.Add);
+                break;
             case ManagerId:
-                var pid = AppLauncher.StartManager(AppServices.Arguments);
-                _log.LogInformation("Tray: Manager started (pid {Pid})", pid);
+                _ = OpenManagerAsync(ManagerSection.Library);
+                break;
+            case SettingsId:
+                _ = OpenManagerAsync(ManagerSection.Settings);
                 break;
             case PauseId:
                 _pause.Manual = !_pause.Manual;
@@ -130,6 +145,26 @@ public partial class TrayMenu : Node
                 _log.LogInformation("Tray: quit");
                 _quit();
                 break;
+        }
+    }
+
+    private async Task OpenManagerAsync(ManagerSection section)
+    {
+        try
+        {
+            if (ManagerInstance.IsRunning() && await ManagerInstance.TryShowSectionAsync(section))
+            {
+                ManagerInstance.FocusExisting();
+                _log.LogInformation("Tray: Manager switched to {Section}", section);
+                return;
+            }
+
+            var pid = AppLauncher.StartManager(AppServices.Arguments, section);
+            _log.LogInformation("Tray: Manager started on {Section} (pid {Pid})", section, pid);
+        }
+        catch (Exception ex)
+        {
+            _log.LogError(ex, "Tray: opening Manager on {Section} failed", section);
         }
     }
 

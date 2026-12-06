@@ -10,7 +10,7 @@ public static class AppLauncher
     public static string? ProjectPath => OS.HasFeature("template") ? null : ProjectSettings.GlobalizePath("res://");
 
     /// <summary>Starts the Manager (a running one is focused by the new process, which then quits). Returns the PID or −1.</summary>
-    public static int StartManager(AppArguments current)
+    public static int StartManager(AppArguments current, ManagerSection? section = null)
     {
         ArgumentNullException.ThrowIfNull(current);
         var args = new List<string>();
@@ -21,7 +21,7 @@ public static class AppLauncher
         }
 
         args.Add("--");
-        args.AddRange(current.ManagerArguments());
+        args.AddRange(current.ManagerArguments(section));
         return OS.CreateProcess(OS.GetExecutablePath(), [.. args]);
     }
 

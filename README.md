@@ -15,7 +15,7 @@ Windows 10/11 · Godot 4.7.2 .NET · C# / .NET 10 · SQLite
 
 Exports `LibraryDisplay.exe` (self-contained, .NET runtime included) to `%LOCALAPPDATA%\Programs\LibraryDisplay\`
 and adds **Library Display** and **Library Display Manager** to the Start menu plus a desktop shortcut. Start the
-Display from the shortcut; everything else is in its tray icon (Find a book, Add or edit books, Mood, Pause, Quit).
+Display from the shortcut; double-click its tray icon to open the Manager, or right-click for Find a book, Add a book, Manager, Settings, Mood, Pause and Quit.
 Needs the export templates once: see [docs/setup.md](docs/setup.md#build-the-app).
 
 To give it to someone else, build the installer and send them `dist\LibraryDisplaySetup-<version>.exe` (~53 MB):

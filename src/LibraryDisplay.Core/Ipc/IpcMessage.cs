@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using LibraryDisplay.Core.Infrastructure;
 
 namespace LibraryDisplay.Core.Ipc;
 
@@ -43,6 +44,22 @@ public sealed record GenresChangedMessage : IpcMessage
     public override string Type => TypeName;
 }
 
+/// <summary><c>{"type":"show-section","section":"settings"}</c> — Display or second launch → running Manager.</summary>
+public sealed record ShowManagerSectionMessage(ManagerSection Section) : IpcMessage
+{
+    public const string TypeName = "show-section";
+
+    public override string Type => TypeName;
+}
+
+/// <summary><c>{"type":"close-manager"}</c> — Display quitting → running Manager: close cleanly.</summary>
+public sealed record CloseManagerMessage : IpcMessage
+{
+    public const string TypeName = "close-manager";
+
+    public override string Type => TypeName;
+}
+
 /// <summary>Encoding and strict, schema-checked decoding of pipe messages (spec §8: size-limited, schema-checked).</summary>
 public static class IpcCodec
 {
@@ -60,6 +77,10 @@ public static class IpcCodec
             {
                 writer.WriteNumber("bookId", changed.BookId);
                 writer.WriteString("change", ChangeName(changed.Change));
+            }
+            else if (message is ShowManagerSectionMessage show)
+            {
+                writer.WriteString("section", ManagerSections.WireName(show.Section));
             }
 
             writer.WriteEndObject();
@@ -107,6 +128,16 @@ public static class IpcCodec
                     return new SettingsChangedMessage();
                 case GenresChangedMessage.TypeName:
                     return new GenresChangedMessage();
+                case ShowManagerSectionMessage.TypeName:
+                    if (root.TryGetProperty("section", out var section) && section.ValueKind == JsonValueKind.String
+                        && ManagerSections.Parse(section.GetString()) is { } target)
+                    {
+                        return new ShowManagerSectionMessage(target);
+                    }
+
+                    return null;
+                case CloseManagerMessage.TypeName:
+                    return new CloseManagerMessage();
                 default:
                     return null; // unknown types are ignored (forward compatibility)
             }

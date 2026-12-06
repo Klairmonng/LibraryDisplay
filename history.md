@@ -1,6 +1,15 @@
 # History
 (newest first)
 
+## 2026-12-06: Tray menu items, double-click, Manager close on quit
+- Did: moved `ManagerSection` to Core `Infrastructure/AppArguments.cs` with `--section <add|library|genres|settings>` and `ManagerArguments(section)`; added `PipeNames.ManagerPipeName`, `ShowManagerSectionMessage`, `CloseManagerMessage` (`Ipc/IpcMessage.cs`), and `DoubleClickTracker` (`Infrastructure/DoubleClickTracker.cs`).
+- Did: replaced tray's "Add or edit books…" with "Add a book…", "Manager…", "Settings…"; switched `TrayMenu.cs` to `PreferNativeMenu` + `StatusIndicator.Pressed` so right-click opens the native Windows menu and left double-click opens Manager (Library).
+- Did: added `Manager/ManagerLink.cs` + `ManagerInstance.IsRunning`/`TryShowSectionAsync`/`TryCloseAsync`; tray clicks and second launches switch/focus a running Manager live; quitting Display (tray Quit or window close) closes any running Manager cleanly.
+- Did: updated `README.md` and `docs/commands.md`; 725 tests (724 passed, 1 explicit skip), Godot build 0 warnings, `manager`/`manager-library`/`manager-settings` screenshots clean with 0 exit leaks; user tested tray items manually.
+- Decided: keep one Manager window switching sections over a per-user pipe instead of separate little windows, because Add and Settings are full scrollable pages and extra Godot processes cost ~200 MB RAM each (and Display must stay under 300 MB).
+- Learned: Godot's `StatusIndicator.Pressed` is not emitted when `StatusIndicator.Menu` is bound; use `PopupMenu.PreferNativeMenu = true` + `Popup(...)` on right-click to keep the native menu while handling left double-clicks.
+- Learned: `tools/package.ps1` fails removing `dist\LibraryDisplay\...\clrjit.dll` if a Manager or Display exported from `dist\` is still running.
+
 ## 2026-12-06: PR #11 merged; branch naming corrected
 - Did: 5 commits + merge of `dev` (state-file conflicts: kept M4/M5 verdicts from dev and follow-up results) → PR #11 into `dev`, merged by the user (3142049); remote branch auto-deleted.
 - Decided (user): follow the branch convention; PR #9 and #11 went out from the app's `claude/*` worktree branches by mistake. Worktree now on `feature/tray-menu-items` off `dev` 3142049.

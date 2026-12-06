@@ -59,6 +59,37 @@ public sealed class AppArgumentsTests
     {
         Assert.Equal("idle", AppArguments.Parse(["--screenshot", "--demo"]).Scenario);
     }
+
+    [Theory]
+    [InlineData(ManagerSection.Add, "--manager", "--section", "add")]
+    [InlineData(ManagerSection.Library, "--manager", "--section=library")]
+    [InlineData(ManagerSection.Genres, "--manager", "--section", "Genres")]
+    [InlineData(ManagerSection.Settings, "--manager", "--section=SETTINGS")]
+    public void Parse_Section_RecognisesAllSectionsBothStyles(ManagerSection expected, params string[] raw)
+    {
+        var args = AppArguments.Parse(raw);
+
+        Assert.Equal(AppMode.Manager, args.Mode);
+        Assert.Equal(expected, args.ManagerSection);
+    }
+
+    [Fact]
+    public void Parse_NoSection_IsNull()
+    {
+        Assert.Null(AppArguments.Parse(["--manager"]).ManagerSection);
+    }
+
+    [Theory]
+    [InlineData("--manager", "--section", "unknown", "--demo")]
+    [InlineData("--manager", "--section", "--demo")]
+    [InlineData("--manager", "--section=", "--demo")]
+    public void Parse_InvalidOrMissingSection_IsNullAndPreservesFollowingFlags(params string[] raw)
+    {
+        var args = AppArguments.Parse(raw);
+
+        Assert.Null(args.ManagerSection);
+        Assert.True(args.Demo);
+    }
 }
 
 public sealed class BookcaseUnitSpecTests
@@ -107,4 +138,21 @@ public sealed class BookcaseUnitSpecTests
     [Fact]
     public void ManagerArguments_Plain_OnlyManager() =>
         Assert.Equal(["--manager"], new AppArguments().ManagerArguments());
+
+    [Theory]
+    [InlineData(ManagerSection.Add, "add")]
+    [InlineData(ManagerSection.Library, "library")]
+    [InlineData(ManagerSection.Genres, "genres")]
+    [InlineData(ManagerSection.Settings, "settings")]
+    public void ManagerArguments_WithSection_IncludesSectionAndRoundTrips(ManagerSection section, string wire)
+    {
+        var display = AppArguments.Parse(["--demo"]);
+        var raw = display.ManagerArguments(section);
+
+        Assert.Equal(["--manager", "--demo", "--section", wire], raw);
+        var parsed = AppArguments.Parse(raw);
+        Assert.Equal(AppMode.Manager, parsed.Mode);
+        Assert.Equal(section, parsed.ManagerSection);
+        Assert.True(parsed.Demo);
+    }
 }

@@ -1,5 +1,6 @@
 using System.Runtime.Versioning;
 using System.Text;
+using LibraryDisplay.Core.Infrastructure;
 using LibraryDisplay.Core.Ipc;
 
 namespace LibraryDisplay.Core.Tests.Ipc;
@@ -42,6 +43,16 @@ public sealed class PipeNamesTests
     }
 
     [Fact]
+    public void ManagerPipeName_Sid_IsDistinctFromDisplayPipeAndHidesSid()
+    {
+        var name = PipeNames.ManagerPipeName(Sid);
+
+        Assert.Matches("^LibraryDisplay\\.Manager\\.[0-9a-f]{12}$", name);
+        Assert.DoesNotContain("1004336348", name, StringComparison.Ordinal);
+        Assert.NotEqual(PipeNames.PipeName(Sid), name);
+    }
+
+    [Fact]
     [SupportedOSPlatform("windows")]
     public void CurrentUserSid_OnWindows_LooksLikeASid()
     {
@@ -75,10 +86,40 @@ public sealed class IpcCodecTests
         Assert.Equal("{\"type\":\"settings-changed\"}\n", Encoding.UTF8.GetString(IpcCodec.Encode(new SettingsChangedMessage())));
     }
 
+    [Theory]
+    [InlineData(ManagerSection.Add, "{\"type\":\"show-section\",\"section\":\"add\"}\n")]
+    [InlineData(ManagerSection.Library, "{\"type\":\"show-section\",\"section\":\"library\"}\n")]
+    [InlineData(ManagerSection.Genres, "{\"type\":\"show-section\",\"section\":\"genres\"}\n")]
+    [InlineData(ManagerSection.Settings, "{\"type\":\"show-section\",\"section\":\"settings\"}\n")]
+    public void RoundTrip_ShowManagerSection_MatchesWireFormat(ManagerSection section, string wire)
+    {
+        var message = new ShowManagerSectionMessage(section);
+        var line = IpcCodec.Encode(message);
+
+        Assert.Equal(wire, Encoding.UTF8.GetString(line));
+        Assert.Equal(message, IpcCodec.Decode(line.AsSpan(0, line.Length - 1)));
+    }
+
+    [Fact]
+    public void RoundTrip_CloseManager_Decoded()
+    {
+        var line = IpcCodec.Encode(new CloseManagerMessage());
+
+        Assert.Equal("{\"type\":\"close-manager\"}\n", Encoding.UTF8.GetString(line));
+        Assert.Equal(new CloseManagerMessage(), IpcCodec.Decode(line.AsSpan(0, line.Length - 1)));
+    }
+
     [Fact]
     public void RoundTrip_AllMessages()
     {
-        IpcMessage[] messages = [new LibraryChangedMessage(42, LibraryChange.Added), new SettingsChangedMessage()];
+        IpcMessage[] messages =
+        [
+            new LibraryChangedMessage(42, LibraryChange.Added),
+            new SettingsChangedMessage(),
+            new GenresChangedMessage(),
+            new ShowManagerSectionMessage(ManagerSection.Settings),
+            new CloseManagerMessage(),
+        ];
 
         foreach (var message in messages)
         {
@@ -100,6 +141,9 @@ public sealed class IpcCodecTests
     [InlineData("{\"type\":\"library-changed\",\"bookId\":\"12\",\"change\":\"added\"}")]
     [InlineData("{\"type\":\"library-changed\",\"bookId\":1.5,\"change\":\"added\"}")]
     [InlineData("{\"type\":\"library-changed\",\"bookId\":3,\"change\":\"deleted\"}")]
+    [InlineData("{\"type\":\"show-section\"}")]
+    [InlineData("{\"type\":\"show-section\",\"section\":1}")]
+    [InlineData("{\"type\":\"show-section\",\"section\":\"about\"}")]
     [InlineData("{\"type\":\"library-changed\",\"bookId\":3,\"change\":\"added\"} trailing")]
     [InlineData("{\"a\":{\"b\":{\"c\":{\"d\":{\"e\":1}}}},\"type\":\"settings-changed\"}")]
     public void Decode_InvalidOrUnknown_ReturnsNull(string line)
@@ -187,5 +231,48 @@ public sealed class IpcFramingTests
     {
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
             base.ReadAsync(buffer[..Math.Min(chunk, buffer.Length)], cancellationToken);
+    }
+}
+
+public sealed class PipeTransportTests
+{
+    [Fact]
+    public async Task PipeClientAndServer_ShowManagerSection_DeliveredOverPipe()
+    {
+        var pipeName = $"LibraryDisplay.Test.{Guid.NewGuid():N}";
+        var received = new TaskCompletionSource<IpcMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = new PipeServer(pipeName, m => received.TrySetResult(m));
+        server.Start();
+        await server.Listening.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        var sent = await PipeClient.TrySendAsync(
+            pipeName,
+            new ShowManagerSectionMessage(ManagerSection.Settings),
+            TimeSpan.FromSeconds(2),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(sent);
+        var message = await received.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.Equal(new ShowManagerSectionMessage(ManagerSection.Settings), message);
+    }
+
+    [Fact]
+    public async Task PipeClientAndServer_CloseManager_DeliveredOverPipe()
+    {
+        var pipeName = $"LibraryDisplay.Test.{Guid.NewGuid():N}";
+        var received = new TaskCompletionSource<IpcMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var server = new PipeServer(pipeName, m => received.TrySetResult(m));
+        server.Start();
+        await server.Listening.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        var sent = await PipeClient.TrySendAsync(
+            pipeName,
+            new CloseManagerMessage(),
+            TimeSpan.FromSeconds(2),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(sent);
+        var message = await received.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        Assert.Equal(new CloseManagerMessage(), message);
     }
 }
