@@ -1,6 +1,20 @@
 # History
 (newest first)
 
+## 2026-12-06: M6 T6.1 QA pass + Manager size setting
+- Did: QA report `.10x/decisions/qa/library-display.md` (tests, 44 screenshots, idle cost, exported-build smoke, defects, user checklist).
+- Did: fixed D1: Cyrillic titles in `game/scripts/Tools/ScreenshotRunner.cs` were mojibake since 51816b1, so hover/pull-mid crashed and inspect/open/open-audio rendered no book; missing demo book now throws; guard test `src/LibraryDisplay.Core.Tests/Repository/SourceEncodingTests.cs`.
+- Did: user request: Manager text size. Core `Settings/ManagerScale.cs` + `AppSettings.ManagerScalePercent` (null = automatic); `Manager/ManagerWindow.cs` (place/rescale via `ContentScaleFactor`); Settings → Manager → Text and button size; `MonitorList.SystemDpi()` (`GetDpiForSystem`); docs/commands.md. 680 tests (679 + 1 skip).
+- Did: removed stale "arrive with M5" sentence from Settings → Desktop.
+- Measured: idle 0.00 % CPU / 0.00 % GPU in window, wallpaper and exported runs; working set 347–376 MB (budget < 300 MB → open).
+- Verified (exported exe): SQLite native loads, wallpaper embed + click forwarding, Ctrl+Alt+F, Manager start, Manager → Display pipe (4 real saves delivered), watchdog exits after kill.
+- Decided: Manager size automatic = system DPI / 96, because a system-DPI-aware window is laid out for the main monitor and Windows rescales it on others (checked on DISPLAY2).
+- Decided: no commits without the user's OK (global rule), even as a side session.
+- Tried, didn't work: computer-use on the Display/Manager: request_access cannot grant a non-installed app → tray menu clicks left to the user's checklist.
+- Learned: a Godot window started minimized (Start-Process -WindowStyle Minimized, or launched from a hidden shell) grows to 16420/32839 px tall when another program restores and SetWindowPos-es it; normal starts are fine.
+- Learned: `screenshots.ps1` contact sheet throws when every scenario failed (0 PNGs); Write-Error under Stop aborts the caller's later commands.
+- Learned: Wallpaper Engine runs on DISPLAY2 on this PC, so wallpaper mode is hidden there (logged warning).
+
 ## 2026-12-06: Next step = M6; T6.2 security review and fixes, spike harness removed
 - Did: council with Antigravity on "what's next" → M6 in two PRs (PR1 security + cleanup, PR2 QA); plan `.council/PLAN-m6-security-cleanup.md` (`.council/` now git-ignored).
 - Did: Core `Editing/ImageHeader.cs` (PNG IHDR, JPEG SOFn walk, WebP VP8/VP8L/VP8X) + `CoverRules.CheckHeader`/`DamagedMessage`; `ImageImport.Decode` checks before decoding; 7 image fixtures written by Godot's encoders in `Core.Tests/Fixtures/Images/`.
