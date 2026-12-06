@@ -78,6 +78,11 @@ STYLE_PALETTES = {
         (0.706, 0.624, 0.518, 1.0), 0.78, 0.0,
         (0.937, 0.914, 0.867, 1.0), 0.65, 0.0,
     ),
+    "sign_plaque": (
+        (0.243, 0.157, 0.102, 1.0), 0.75, 0.0,
+        (0.847, 0.788, 0.675, 1.0), 0.85, 0.0,
+        (0.243, 0.157, 0.102, 1.0), 0.75, 0.0,
+    ),
 }
 
 
@@ -610,6 +615,47 @@ def build_modern(bm: bmesh.types.BMesh) -> None:
         add_box(bm, sx - slat_w * 0.5, sx + slat_w * 0.5, DEPTH - 0.006, DEPTH + 0.001, PLINTH_H, TOTAL_H - TOP_T, ACCENT, bevel=0.0015, bevel_segments=1)
 
 
+# ── Genre Sign Plaque ──────────────────────────────────────────────────────────────────────────────────────
+
+
+def build_sign_plaque(bm: bmesh.types.BMesh) -> None:
+    """Bevelled genre plaque matching GenreSign.cs dimensions (origin at bottom centre, front toward -Y -> Godot +Z).
+
+    PlaqueWidth = 0.440, PlaqueHeight = 0.095, FrameBorder = 0.008, FeetHeight = 0.028, TotalHeight = 0.139.
+    Slot 0 (BookcaseMain) = SignFrame, Slot 1 (BookcaseDark) = SignFace.
+    """
+    pw = 0.440
+    ph = 0.095
+    border = 0.008
+    feet_h = 0.028
+    depth = 0.018
+    half_depth = depth * 0.5
+    outer_w = pw + 2.0 * border
+    outer_h = ph + 2.0 * border
+    z_bot = feet_h
+    z_top = feet_h + outer_h
+
+    # Sculpted bevelled outer plaque backing & moulded rim (Slot 0 = SignFrame)
+    add_box(bm, -outer_w * 0.5, outer_w * 0.5, -half_depth, half_depth, z_bot, z_top, MAIN, bevel=0.0032, bevel_segments=3)
+    # Raised bevelled picture-frame perimeter bars framing the recessed face
+    rim_y0, rim_y1 = -half_depth - 0.0045, -half_depth + 0.002
+    add_box(bm, -outer_w * 0.5, outer_w * 0.5, rim_y0, rim_y1, z_top - border, z_top, MAIN, bevel=0.002, bevel_segments=2)
+    add_box(bm, -outer_w * 0.5, outer_w * 0.5, rim_y0, rim_y1, z_bot, z_bot + border, MAIN, bevel=0.002, bevel_segments=2)
+    add_box(bm, -outer_w * 0.5, -pw * 0.5, rim_y0, rim_y1, z_bot + border, z_top - border, MAIN, bevel=0.002, bevel_segments=2)
+    add_box(bm, pw * 0.5, outer_w * 0.5, rim_y0, rim_y1, z_bot + border, z_top - border, MAIN, bevel=0.002, bevel_segments=2)
+
+    # Recessed bevelled plaque face plate (front surface at Y = -0.0110 -> Godot Z = +0.0110; Slot 1 = SignFace)
+    add_box(bm, -pw * 0.5, pw * 0.5, -half_depth - 0.002, -half_depth + 0.002, z_bot + border, z_top - border, DARK, bevel=0.001, bevel_segments=1)
+
+    # Tapered pedestal feet with chamfered base pads (Slot 0 = SignFrame)
+    for side in (-1.0, 1.0):
+        fx = side * pw * 0.36
+        # Base pad sitting cleanly on the bookcase top (Z = 0)
+        add_box(bm, fx - 0.018, fx + 0.018, -half_depth * 0.9, half_depth * 0.9, 0.0, 0.007, MAIN, bevel=0.0018, bevel_segments=2)
+        # Bevelled riser post
+        add_box(bm, fx - 0.013, fx + 0.013, -half_depth * 0.72, half_depth * 0.72, 0.006, feet_h + 0.002, MAIN, bevel=0.0018, bevel_segments=2)
+
+
 # ── Finalize UVs, Normals, Export ──────────────────────────────────────────────────────────────────────────
 
 
@@ -690,6 +736,7 @@ def main() -> None:
         ("gothic", build_gothic),
         ("scifi", build_scifi),
         ("modern", build_modern),
+        ("sign_plaque", build_sign_plaque),
     ]
     for name, fn in builders:
         build_and_export(name, fn, out_dir)

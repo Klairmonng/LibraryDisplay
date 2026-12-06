@@ -36,6 +36,7 @@ public partial class LibraryScene : Node3D, IBookShelfHost
     private readonly List<BookNode> _books = [];
     private readonly Dictionary<long, BookNode> _nodesById = [];
     private readonly Dictionary<BookcaseStyle, Mesh> _bookcaseMeshes = [];
+    private Mesh? _signPlaqueMesh;
     private List<Book> _bookData = [];
     private List<Genre> _genres = [];
     private IReadOnlyDictionary<long, ShelfSlot> _slots = new Dictionary<long, ShelfSlot>();
@@ -1081,6 +1082,7 @@ public partial class LibraryScene : Node3D, IBookShelfHost
     private void BuildSigns()
     {
         Clear(_signRoot);
+        _signPlaqueMesh ??= GenreSign.LoadPlaqueMesh();
         foreach (var section in _sections)
         {
             var first = _carousel.FirstUnitOf(section.Genre.Id) ?? 0;
@@ -1088,7 +1090,7 @@ public partial class LibraryScene : Node3D, IBookShelfHost
             var x = SceneUnits.M((_carousel.CenterOf(first) + _carousel.CenterOf(last)) / 2);
             var sign = new GenreSign { Position = new Vector3(x, SceneUnits.M(_spec.TotalHeightMm), -0.05f) };
             _signRoot.AddChild(sign);
-            sign.Setup(section.Genre, section.ResolvedStyle, _fonts.SerifBold, _materials, () => Rig.GoTo(first, animate: true));
+            sign.Setup(section.Genre, section.ResolvedStyle, _signPlaqueMesh, _fonts.SerifBold, _materials, () => Rig.GoTo(first, animate: true));
         }
     }
 

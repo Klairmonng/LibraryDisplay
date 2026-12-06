@@ -52,8 +52,13 @@ public partial class BookcaseNode : Node3D
     public static Mesh LoadMesh(BookcaseStyle style)
     {
         var resolved = style == BookcaseStyle.Auto ? BookcaseStyle.ClassicOak : style;
-        var resPath = $"{ModelDirectory}/{resolved.ToDbValue()}.glb";
+        return LoadModelMesh($"{ModelDirectory}/{resolved.ToDbValue()}.glb");
+    }
 
+    /// <summary>Loads a Blender-exported GLB mesh (imported <see cref="PackedScene"/> or direct <see cref="GltfDocument"/>).</summary>
+    public static Mesh LoadModelMesh(string resPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(resPath);
         if (TryLoadImportedMesh(resPath) is { } imported)
         {
             return imported;
@@ -65,7 +70,7 @@ public partial class BookcaseNode : Node3D
             return gltf;
         }
 
-        throw new InvalidOperationException($"Bookcase model '{resPath}' could not be loaded (run tools/blender/build_bookcases.py).");
+        throw new InvalidOperationException($"Model '{resPath}' could not be loaded (run tools/blender/build_bookcases.py).");
     }
 
     private static Mesh? TryLoadImportedMesh(string resPath)

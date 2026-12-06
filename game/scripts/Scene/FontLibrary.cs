@@ -32,6 +32,7 @@ public sealed class FontLibrary
         if (ResourceLoader.Exists(path) && ResourceLoader.Load<FontFile>(path) is { } file)
         {
             Bundled = true;
+            file.GenerateMipmaps = true;
             return file;
         }
 
@@ -41,6 +42,7 @@ public sealed class FontLibrary
             FontWeight = weight,
             AllowSystemFallback = true,
             Antialiasing = TextServer.FontAntialiasing.Gray,
+            GenerateMipmaps = true,
             Hinting = TextServer.Hinting.Light,
         };
     }
